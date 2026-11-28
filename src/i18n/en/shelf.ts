@@ -30,6 +30,7 @@ export const SHELF: Record<string, string> = {
   'нужна привязка': 'link needed',
   'Отменить принудительный фарм': 'Cancel forced farming',
   'Фармить эту игру прямо сейчас, вне очереди': 'Farm this game right now, outside the queue',
+  'Сейчас нет кампании: фармить нечего': 'No campaign right now: nothing to farm',
   'Отменить': 'Cancel',
   'Сейчас': 'Now',
   'Убрать из очереди': 'Remove from the queue',
