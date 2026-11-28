@@ -17,6 +17,7 @@ import { resolveGameBoxArt, registerDynamicBoxArt, smartGameMatch, isBlankCover,
 import { computeIdleInfo, formatTimeLeft, isOffQueueCandidate, pluralRu, shortGameName } from '../utils/idleInfo';
 import { deadlineFacts } from '../utils/campaignFacts';
 import { queueDeadlineRisks } from '../utils/queueDeadline.mjs';
+import { campaignStages } from '../utils/campaignStages.mjs';
 import { collapseLogs, CONSOLE_COLLAPSED_KEY, CONSOLE_FILTER_KEY, type ConsoleFilter, filterLogs, hostCanOpenLogFile, openLogFile, parseConsoleFilter, resolveConsoleCollapsed, withoutLevelPrefix } from '../utils/consoleLog';
 import { activateUrl, copyText } from '../utils/loginCode';
 import { useTickedDrop } from '../hooks/useTickedDrop';
@@ -289,6 +290,7 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
       || safeAllGames.find((g) => smartGameMatch(g.name, activeGame));
   }, [activeGame, safeAllGames]);
   const stageTotal = activeGameRow?.total_drops ?? 0;
+  const stages = campaignStages(stageTotal, activeGameRow?.claimed_drops);
   const stageLabel = stageTotal > 0 ? `ЭТАП ${Math.min(stageTotal, (activeGameRow?.claimed_drops ?? 0) + 1)} ИЗ ${stageTotal}` : null;
 
   // Progress metrics
@@ -1295,17 +1297,17 @@ const filteredLogs = useMemo(() => {
             {/* Sapphire LED Housing & Stage Pills */}
             <div className="obsidian-well sapphire-led-housing">
               <div className="campaign-stages-3">
-                <div className="stage-pill done">
-                  <span><Check className="ui-icon" aria-hidden="true" focusable="false" /> 1. Начальная награда</span>
-                  <span className="tabular" title="Нет данных по этапам">—</span>
+                <div className={stages.claimedDone ? 'stage-pill done' : 'stage-pill'}>
+                  <span>{stages.claimedDone && <Check className="ui-icon" aria-hidden="true" focusable="false" />} 1. Получено</span>
+                  <span className="tabular" title="Дропов игры получено из всех">{stages.claimed}</span>
                 </div>
                 <div className="stage-pill active">
                   <span><Play className="ui-icon" aria-hidden="true" focusable="false" /> 2. {activeTitle || 'Текущая цель'}</span>
                   <span className="tabular" id="stage2Pct">{progressPct}%</span>
                 </div>
                 <div className="stage-pill">
-                  <span style={{ color: 'var(--text-muted)' }}>3. Финальный трофей</span>
-                  <span className="tabular" style={{ color: 'var(--text-muted)' }} title="Нет данных по этапам">—</span>
+                  <span style={{ color: 'var(--text-muted)' }}>3. Осталось дропов</span>
+                  <span className="tabular" style={{ color: 'var(--text-muted)' }} title="Дропов игры после текущего">{stages.left}</span>
                 </div>
               </div>
               <div className="led-strip-40" id="ledMatrix40">
