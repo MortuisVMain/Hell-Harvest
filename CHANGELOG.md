@@ -12,6 +12,10 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 - Less load and noise: the per-game discovery runs at most every 30 minutes (5 after a failure), one channel batch that fails no longer voids the whole pass, the inventory sync logs one line instead of 105.
 - The v3 per-game search that built campaigns by hand (guessed account link, always "active", trophy text matching) is gone. Priority games Twitch's dashboard does not list are searched with the same channel search as the TV fallback, so every find is Twitch's own campaign; it runs for the TV login only (the Android login gets the full dashboard). Streamers' own badge campaigns without a game are no longer taken for game drops, and a Twitch "service error" on a single field (the owner of such a campaign) no longer voids the whole answer.
 - Fixed: the History chart showed no bars; the reward campaign (GTA VI) had an empty cover on the dashboard and in the mini window; Night mode did not mute the sounds; the theme from settings was not applied to a fresh window profile; Steam IDLE setting changes are now logged.
+- Steam IDLE: a card farm that was running when the app closed for an update or restart continues by itself after the next start (within 10 minutes of the close).
+- Import: before replacing this copy's data, the card shows how old both profiles are and warns when this copy's data is newer.
+- Every settings change is logged as old -> new value (tokens, webhooks and passwords are not written).
+- A game card counts every active campaign of the game, and a verdict from the last poll no longer sticks to it.
 
 ## [4.4.2] - 2026-11-27
 - Full Twitch Drops campaign list is back: Twitch no longer returns `ViewerDropsDashboard` to the TV device-code client (`SMARTBOX`), so the app now offers sign-in through an isolated in-app Twitch window using the Android app client (`ANDROID_APP`). The token is validated with Twitch, stored encrypted with Windows DPAPI, and the temporary WebView2 login folder is cleaned up automatically after sign-in.
