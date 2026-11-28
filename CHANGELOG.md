@@ -4,6 +4,10 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
+## [4.4.4] - 2026-11-28
+- Dashboard: the stage pills under the current target showed fixed placeholders ("1. Initial reward" always ticked, "3. Final trophy" always empty). They now show the game's real drops: claimed of all, the current drop, and how many are left after it.
+- A page left open without the API token (an old browser tab, a second copy) no longer floods the log with two "Refused ... missing or wrong API token" lines every 5 seconds: each is logged once, then at most every 10 minutes with a count.
+
 ## [4.4.3] - 2026-11-28
 - Fixed: since 4.4.2 campaigns you had not started yet were never farmed ("no queued game has campaigns", the app fell back to the reward campaign). The new Twitch dashboard lists drops without names, rewards or dates, and that list overwrote the full campaign details, so no drop looked earnable. The details now win.
 - Drops are no longer claimed, announced and written to the trophy journal again after every restart: confirmed claims are remembered in `data/claimed_drops.json`. Duplicate journal rows from restart bursts can be cleaned once.
