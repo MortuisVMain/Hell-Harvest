@@ -140,6 +140,17 @@ def notify_new_claims(inventory: List[dict]) -> None:
         logger.warning("Giveaway claim notifications failed: %s", exc, exc_info=True)
 
 
+def claim_time(text: str) -> datetime:
+    """A claim time from the engine's files: local time without an offset (giveaways_engine/src/util.js `datetime`).
+    Unreadable text is the epoch."""
+    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text, fmt).astimezone()
+        except ValueError:
+            pass
+    return datetime.fromtimestamp(0, tz=timezone.utc)
+
+
 def owned_status(entry: dict) -> Optional[str]:
     """'claimed' or 'existed' for a game the account owns; None for anything else.
 
@@ -655,17 +666,7 @@ class GiveawaysOrchestrator:
                                 else:
                                     existed_cnt += 1
 
-                                time_str = entry.get("time", "")
-                                dt = None
-                                for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
-                                    try:
-                                        dt = datetime.strptime(time_str, fmt).replace(tzinfo=timezone.utc)
-                                        break
-                                    except ValueError:
-                                        pass
-                                if dt is None:
-                                    dt = datetime.fromtimestamp(0, tz=timezone.utc)
-
+                                dt = claim_time(entry.get("time", ""))
                                 ts_ms = int(dt.timestamp() * 1000)
                                 iso_str = dt.isoformat()
                                 if ts_ms > latest_ts:
