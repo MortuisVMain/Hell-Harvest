@@ -209,6 +209,30 @@ SUPERVISOR_DEFAULTS = {
     "ui_relief_opacity": 85,
 }
 
+REFUSAL_LOG_EVERY = 10 * 60
+
+
+class RefusalLog:
+    """Token refusals per "METHOD path": the first is logged, repeats at most once per REFUSAL_LOG_EVERY with a count, so a
+    page left open without the token does not write two lines every 5 s."""
+
+    def __init__(self) -> None:
+        self._last: dict[str, float] = {}
+        self._skipped: dict[str, int] = {}
+
+    def note(self, key: str, now: float) -> str | None:
+        last = self._last.get(key)
+        if last is not None and now - last < REFUSAL_LOG_EVERY:
+            self._skipped[key] = self._skipped.get(key, 0) + 1
+            return None
+        self._last[key] = now
+        skipped = self._skipped.pop(key, 0)
+        more = f" ({skipped} more since the last line)" if skipped else ""
+        return f"Refused {key}: missing or wrong API token{more}"
+
+
+_REFUSALS = RefusalLog()
+
 
 _SECRET_SETTING = re.compile(r"token|webhook|password|secret|api_?key", re.IGNORECASE)
 
@@ -644,7 +668,8 @@ class SentinelSupervisor:
             allow(response.headers)
             return response
         if not token_allowed(self.api_token, request.path, request.headers, request.query):
-            logger.warning(f"Refused {request.method} {request.path}: missing or wrong API token")
+            if line := _REFUSALS.note(f"{request.method} {request.path}", time.monotonic()):
+                logger.warning(line)
             response = web.json_response({"error": "unauthorized"}, status=401)
             allow(response.headers)
             return response
