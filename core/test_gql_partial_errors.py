@@ -67,6 +67,22 @@ class PartialServiceErrors(unittest.TestCase):
         result = self.run_gql(tw)
         self.assertEqual(result["data"]["user"]["dropCampaign"]["name"], "Creator drops")
 
+    def test_a_claim_with_a_field_error_still_fails_so_it_is_retried_not_taken_for_claimed(self):
+        # a nulled claimDropRewards reads as "already claimed" in inventory.py: the drop would never be claimed
+        claim = {"data": {"claimDropRewards": None}, "errors": [{"message": "service error", "path": ["claimDropRewards"]}],
+                 "extensions": {"operationName": GQL_QUERIES["ClaimDrop"]["operationName"]}}
+        tw = make([claim, dict(claim)])
+        with mock.patch.object(twitch.asyncio, "sleep", mock.AsyncMock()), self.assertRaises(twitch.GQLException):
+            asyncio.run(tw.gql_request(GQL_QUERIES["ClaimDrop"].with_variables({"input": {"dropInstanceID": "x"}})))
+
+    def test_the_dashboard_with_a_field_error_still_fails_instead_of_showing_no_campaigns(self):
+        dash = {"data": {"currentUser": {"dropCampaigns": None}},
+                "errors": [{"message": "service error", "path": ["currentUser", "dropCampaigns"]}],
+                "extensions": {"operationName": GQL_QUERIES["Campaigns"]["operationName"]}}
+        tw = make([dash, dict(dash)])
+        with mock.patch.object(twitch.asyncio, "sleep", mock.AsyncMock()), self.assertRaises(twitch.GQLException):
+            asyncio.run(tw.gql_request(GQL_QUERIES["Campaigns"]))
+
 
 if __name__ == "__main__":
     unittest.main()

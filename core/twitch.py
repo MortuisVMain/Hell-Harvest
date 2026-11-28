@@ -2518,8 +2518,15 @@ class Twitch:
                             elif (
                                 error_dict["message"] == "server error"
                                 # a field Twitch still cannot fill after the retry (the owner of a streamer's own
-                                # campaign): that field is lost, the rest of the answer is good
-                                or (error_dict["message"] == "service error" and error_dict.get("path") and response_json.get("data"))
+                                # campaign): that field is lost, the rest of the answer is good. Campaign details only:
+                                # a nulled claim reads as "already claimed", a nulled dashboard as "no campaigns"
+                                or (
+                                    error_dict["message"] == "service error"
+                                    and error_dict.get("path")
+                                    and response_json.get("data")
+                                    and (response_json.get("extensions") or {}).get("operationName")
+                                    == GQL_QUERIES["CampaignDetails"]["operationName"]
+                                )
                             ):
                                 # nullify the key the error path points to
                                 data_dict: Any = response_json["data"]
