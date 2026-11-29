@@ -1353,6 +1353,9 @@ class Twitch:
                 last_sent: float = time()
                 if not succeeded:
                     logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
+                elif getattr(self, "claim_channel_points_enabled", True) and not await channel._send_watch_spade():
+                    # playback advances drops; channel points are credited only for this event
+                    self._warn_points_once("watch event", f"minute-watched event for {channel.name} was not accepted: channel points will not grow")
 
                 if not hasattr(self, "_watch_tick_counter"):
                     self._watch_tick_counter = 0
