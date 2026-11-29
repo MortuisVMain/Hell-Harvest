@@ -332,6 +332,7 @@ export const GiveawaysView: React.FC<GiveawaysViewProps> = ({
     setTimeout(() => setCopiedLogs(false), 2000);
   };
 
+  const isSchedulerLoading = !data?.scheduler; // the state has not arrived: neither paused nor active yet
   const isSchedulerActive = data?.scheduler?.exists === true && data.scheduler.state !== 'Disabled';
   const isSchedulerUnknown = data?.scheduler?.queryFailed === true;
   const isSchedulerMissing = data?.scheduler?.exists === false && !isSchedulerUnknown;
@@ -398,12 +399,16 @@ export const GiveawaysView: React.FC<GiveawaysViewProps> = ({
     return selectedDays.map(d => DAY_SHORT_MAP[d] || d).join(',');
   }, [selectedDays]);
 
-  const schedulerButtonLabel = isSchedulerUnknown
+  const schedulerButtonLabel = isSchedulerLoading
+    ? 'Проверяем планировщик…'
+    : isSchedulerUnknown
     ? 'Планировщик не отвечает'
     : isSchedulerMissing
       ? 'Автосбор не настроен'
       : isSchedulerActive ? `Активен (${activeDayLabels})` : 'Приостановлен';
-  const schedulerButtonTitle = isSchedulerUnknown
+  const schedulerButtonTitle = isSchedulerLoading
+    ? 'Состояние задания ещё загружается'
+    : isSchedulerUnknown
     ? 'Не удалось получить состояние задания. Нажмите, чтобы попробовать ещё раз'
     : isSchedulerMissing
       ? 'Задание ещё не создано в Планировщике Windows. Нажмите, чтобы создать его'
@@ -797,6 +802,7 @@ export const GiveawaysView: React.FC<GiveawaysViewProps> = ({
                 className={`tactile-btn ${isSchedulerActive ? 'active-mint' : ''}`} 
                 style={{ minHeight: '24px', fontSize: 'var(--fs-xs)' }}
                 onClick={handleToggleScheduler}
+                disabled={isSchedulerLoading}
                 title={schedulerButtonTitle}
               >
                 {schedulerButtonLabel}

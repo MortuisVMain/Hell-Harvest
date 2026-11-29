@@ -4,6 +4,12 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
+## [4.4.6] - 2026-11-29
+- Update dialog: the release notes are shown readably (headings, bullets, bold) in the interface language instead of raw markdown with the English half first; the bar ends at "done 100 %" instead of stopping at "extracting 96%"; the stages have labels; once installed the title says so.
+- Fixed: a reward campaign with every day done still said "сегодня 0/60" in the dashboard group and the shelf goal line; it reads "все дни выполнены". The watch goal line is translated in English now.
+- Fixed: before the giveaways state arrived the scheduler button said "paused", and a click then would have sent "enable" blind; it waits for the state.
+- The in-app console shows the frequent service lines in Russian in a Russian interface (catalog, reward campaigns, queue saved, login, websockets, update check, giveaways run, watching); the log file keeps the original text.
+
 ## [4.4.5] - 2026-11-29
 - Fixed: channel points stopped growing after 26 Nov (balance 0 after hours of watching, no bonus chests). The engine only fetched the video, which advances drops but not points, and never sent the "minute-watched" event Twitch credits points for. It is sent every watch beat now (live check: +10 per 5 minutes again).
 - Fixed: "farm now" on a game without a running campaign stopped every real farm: the engine watched a stream with no drops and never went back to the queue. The shelf button is off for such games (with the reason), and the engine itself returns to the queue when a forced game has no campaign.

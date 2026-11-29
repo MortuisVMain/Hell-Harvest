@@ -112,6 +112,7 @@ const rewardNames = (rewards) =>
 /** "сегодня 23/60" (watched minutes never above the goal; "(Twitch)" when the number is Twitch's own), '' when the campaign has no daily watch goal. */
 export const rewardTodayText = (campaign) => {
   const goalMinutes = num(campaign?.dailyGoal);
+  if (goalMinutes && daysExhausted(campaign)) return 'все дни выполнены';
   const text = `сегодня ${Math.min(num(campaign?.watchedToday), goalMinutes)}/${goalMinutes}`;
   return goalMinutes ? (campaign?.progressSource === 'twitch' ? `${text} (Twitch)` : text) : '';
 };
@@ -134,7 +135,8 @@ export const rewardGroupLines = (campaign) =>
     const minutes = num(g?.minutes);
     if (g?.goalKind === 'watch' && minutes) {
       const done = campaign?.doneToday ? ' · выполнено на сегодня' : '';
-      return { kind: 'watch', text: `Смотреть ${minutes} мин в день · сегодня ${Math.min(num(campaign?.watchedToday), minutes)}/${minutes}${done}`, muted: false, rewards };
+      const today = daysExhausted(campaign) ? 'все дни выполнены' : `сегодня ${Math.min(num(campaign?.watchedToday), minutes)}/${minutes}${done}`;
+      return { kind: 'watch', text: `Смотреть ${minutes} мин в день · ${today}`, muted: false, rewards };
     }
     if (g?.goalKind === 'subs') {
       const subs = num(g.subs);
