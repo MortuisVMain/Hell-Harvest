@@ -32,6 +32,8 @@ import appLogo from './assets/hell_harvest_logo.png';
 import { visibleTabs, dimmerModuleMessage } from './utils/tabVisibility.mjs';
 import { healthButtonView, isHealthHotkey, isOpenCenterMessage } from './utils/healthCenter.mjs';
 import { tabDigit, tabForDigit, digitRange, titleWithDigit, digitHotkeyAllowed } from './utils/tabHotkeys.mjs';
+import { releaseNoteLines, updateStageLabel } from './utils/updateUi.mjs';
+import { getLang } from './i18n';
 import { useConsoleLogs } from './hooks/useConsoleLogs';
 import { useHeaderFit } from './hooks/useHeaderFit';
 
@@ -751,6 +753,7 @@ export const App: React.FC = () => {
         playRewardChime();
 
         setUpdateInstalled(true);
+        setUpdateProgress((prev) => (prev ? { ...prev, stage: 'done', percent: 100 } : prev)); // the poll stops before the updater reports done
 
         showToast('Обновление успешно установлено! Нажмите «Перезапустить сейчас».');
 
@@ -1908,7 +1911,7 @@ export const App: React.FC = () => {
 
                 <h3 id="update-title" className="text-base font-bold text-[var(--text-primary)]">
 
-                  Доступно обновление v{updateInfo.remote_version}
+                  {updateInstalled ? `Обновление v${updateInfo.remote_version} установлено` : <>Доступно обновление v{updateInfo.remote_version}</>}
 
                 </h3>
 
@@ -1930,10 +1933,12 @@ export const App: React.FC = () => {
 
                 <div className="font-semibold text-[var(--text-primary)]">Что нового:</div>
 
-                <div className="text-[var(--text-muted)] whitespace-pre-line leading-relaxed">
-
-                  {updateInfo.release_notes}
-
+                <div className="text-[var(--text-muted)] leading-relaxed space-y-1">
+                  {releaseNoteLines(updateInfo.release_notes, getLang()).map((line, i) => (
+                    <p key={i} className={line.kind === 'h' ? 'font-semibold text-[var(--text-primary)]' : line.kind === 'li' ? 'pl-3' : ''}>
+                      {line.kind === 'li' ? '• ' : ''}{line.parts.map((part, j) => (part.bold ? <strong key={j} className="text-[var(--text-primary)]">{part.text}</strong> : <React.Fragment key={j}>{part.text}</React.Fragment>))}
+                    </p>
+                  ))}
                 </div>
 
               </div>
@@ -1948,7 +1953,7 @@ export const App: React.FC = () => {
 
                 <div className="flex justify-between text-[length:var(--fs-xs)] text-[var(--text-muted)]">
 
-                  <span>{updateProgress.error_message || updateProgress.stage}</span>
+                  <span>{updateProgress.error_message || updateStageLabel(updateProgress.stage)}</span>
                   <span className="tabular text-[var(--led-mint)]">{updateProgress.percent}%</span>
 
                 </div>
