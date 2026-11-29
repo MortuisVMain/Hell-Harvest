@@ -216,3 +216,10 @@ test('a multi-day campaign whose days are all done is finished, not "day 7 of 6"
   assert.equal(rewardDayText(lastDay), 'день 6 из 6');
   assert.equal(rewardFarmAction(lastDay, null).mode, 'start');
 });
+
+test('"today" of a campaign with every day done says so, wherever it is shown (dashboard group, shelf goal line)', () => {
+  const allDone = watch({ dailyGoal: 60, watchedToday: 0, daysDone: 6, daysTotal: 6 });
+  assert.equal(rewardTodayText(allDone), 'все дни выполнены');
+  assert.ok(rewardGroupLines(allDone).every((line) => !/сегодня 0\/60/.test(JSON.stringify(line))), JSON.stringify(rewardGroupLines(allDone)));
+  assert.equal(rewardTodayText(watch({ dailyGoal: 60, watchedToday: 23, daysDone: 5, daysTotal: 6 })), 'сегодня 23/60');
+});
