@@ -624,6 +624,10 @@ class FakeChannel:
     async def send_watch(self):
         return self.sends
 
+    async def _send_watch_spade(self):
+        self.points_beats = getattr(self, "points_beats", 0) + 1
+        return True
+
 
 class FakeEngine:
     """Borrows the real engine methods, so what runs is the engine's own code."""
@@ -633,6 +637,8 @@ class FakeEngine:
     _set_reward_target = twitch.Twitch._set_reward_target
     reward_settings_changed = twitch.Twitch.reward_settings_changed
     _reward_tick = twitch.Twitch._reward_tick
+    _send_points_beat = twitch.Twitch._send_points_beat
+    _warn_points_once = twitch.Twitch._warn_points_once
     _reward_goal_reached = twitch.Twitch._reward_goal_reached
     _in_wanted = twitch.Twitch._in_wanted
     can_watch = twitch.Twitch.can_watch

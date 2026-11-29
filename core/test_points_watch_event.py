@@ -27,11 +27,41 @@ class MinuteWatchedEvent(unittest.TestCase):
                          ("6670", "123456", "somestreamer", 118872280))
         self.assertIs(props["live"], True)
 
-    def test_the_watch_loop_sends_it_every_beat_when_points_are_on(self):
-        src = inspect.getsource(twitch.Twitch._watch_loop)
-        beat = src[src.index("await channel.send_watch()"):src.index("_watch_tick_counter += 1")]
-        self.assertIn("_send_watch_spade()", beat)
-        self.assertIn("claim_channel_points_enabled", beat)
+    def test_the_drops_beat_and_the_reward_beat_both_send_it(self):
+        loop = inspect.getsource(twitch.Twitch._watch_loop)
+        beat = loop[loop.index("await channel.send_watch()"):loop.index("_watch_tick_counter += 1")]
+        self.assertIn("_send_points_beat(channel)", beat)
+        reward = inspect.getsource(twitch.Twitch._reward_tick)
+        self.assertIn("_send_points_beat(channel)", reward)
+
+
+class PointsBeat(unittest.IsolatedAsyncioTestCase):
+    def engine(self, enabled=True, accepted=True):
+        tw = object.__new__(twitch.Twitch)
+        tw.claim_channel_points_enabled = enabled
+        self.sent = []
+
+        async def spade():
+            self.sent.append(1)
+            return accepted
+        return tw, SimpleNamespace(name="somestreamer", _send_watch_spade=spade)
+
+    async def test_sent_when_points_are_on(self):
+        tw, chan = self.engine()
+        await tw._send_points_beat(chan)
+        self.assertEqual(self.sent, [1])
+
+    async def test_not_sent_when_points_are_off(self):
+        tw, chan = self.engine(enabled=False)
+        await tw._send_points_beat(chan)
+        self.assertEqual(self.sent, [])
+
+    async def test_a_refused_event_is_reported_once(self):
+        tw, chan = self.engine(accepted=False)
+        with self.assertLogs("TwitchDrops", level="WARNING") as logs:
+            await tw._send_points_beat(chan)
+            await tw._send_points_beat(chan)
+        self.assertEqual(len([r for r in logs.records if r.levelname == "WARNING"]), 1)
 
 
 if __name__ == "__main__":

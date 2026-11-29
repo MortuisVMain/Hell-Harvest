@@ -1353,9 +1353,8 @@ class Twitch:
                 last_sent: float = time()
                 if not succeeded:
                     logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
-                elif getattr(self, "claim_channel_points_enabled", True) and not await channel._send_watch_spade():
-                    # playback advances drops; channel points are credited only for this event
-                    self._warn_points_once("watch event", f"minute-watched event for {channel.name} was not accepted: channel points will not grow")
+                else:
+                    await self._send_points_beat(channel)
 
                 if not hasattr(self, "_watch_tick_counter"):
                     self._watch_tick_counter = 0
@@ -1858,6 +1857,8 @@ class Twitch:
         target = self.reward_target
         interval = WATCH_INTERVAL.total_seconds()
         succeeded = await channel.send_watch()
+        if succeeded:
+            await self._send_points_beat(channel)
         if self.reward_target is not target:
             return False  # switched, hidden or finished while the beat was in flight: it counts for nothing
         if self._reward_slot_pick and not STATE_BRIDGE.reward_daily_slot:
@@ -2407,6 +2408,12 @@ class Twitch:
         except Exception as e:
             self._warn_points_once("request failed", f"ChannelPointsContext check for {channel.name} failed: {e}", exc_info=True)
         return 0
+
+    async def _send_points_beat(self, channel: Channel) -> None:
+        """Playback advances drops and reward campaigns; channel points are credited only for the minute-watched event, so
+        it goes with every good watch beat while point collection is on."""
+        if getattr(self, "claim_channel_points_enabled", True) and not await channel._send_watch_spade():
+            self._warn_points_once("watch event", f"minute-watched event for {channel.name} was not accepted: channel points will not grow")
 
     def _warn_points_once(self, kind: str, message: str, *, exc_info: bool = False) -> None:
         """The chest check runs every minute: the first failure of each kind is a WARNING, repeats stay at DEBUG."""
