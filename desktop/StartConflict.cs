@@ -67,21 +67,33 @@ namespace TwitchDropsSentinel
             Regex.Matches(version.Split('-', '+')[0], @"\d+").Select(m => int.TryParse(m.Value, out int n) ? n : 0).ToArray();
 
         /// <summary>The app's own language setting (core/settings.json) wins; without one the system language decides.</summary>
+        /// <summary>The UI language (config.json) first: the engine's core/settings.json keeps its own default ("English")
+        /// whatever the UI shows. Then the engine file, then the system language.</summary>
         public static bool IsRussian(string dir, string systemLanguage)
+        {
+            foreach (string file in new[] { Path.Combine(dir, "config.json"), Path.Combine(dir, "core", "settings.json") })
+            {
+                string? language = ReadLanguage(file);
+                if (!string.IsNullOrEmpty(language))
+                    return language.StartsWith("Рус", StringComparison.OrdinalIgnoreCase);
+            }
+            return systemLanguage.Equals("ru", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string? ReadLanguage(string file)
         {
             try
             {
-                string file = Path.Combine(dir, "core", "settings.json");
-                if (File.Exists(file))
-                {
-                    var match = Regex.Match(File.ReadAllText(file), @"""language""\s*:\s*""([^""]*)""");
-                    if (match.Success && match.Groups[1].Value.Length > 0)
-                        return match.Groups[1].Value.StartsWith("Рус", StringComparison.OrdinalIgnoreCase);
-                }
+                if (!File.Exists(file))
+                    return null;
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+                return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("language", out var value)
+                    && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            return systemLanguage.Equals("ru", StringComparison.OrdinalIgnoreCase);
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (System.Text.Json.JsonException) { return null; }
         }
 
         public static string DialogText(string? version, string dir, bool russian) =>
