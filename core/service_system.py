@@ -15,7 +15,9 @@ from pathlib import Path
 import psutil
 
 from campaigns_fetcher import CAMPAIGNS_FETCHER
+from console_text import localize
 from gui_headless import STATE_BRIDGE
+from translate import _
 from version import __version__ as APP_VERSION
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -175,6 +177,6 @@ class LiveLogCaptureHandler(logging.Handler):
                     lvl = "AUTH"
                 elif "[STATUS]" in msg:
                     lvl = "STATUS"
-                STATE_BRIDGE.add_log(lvl, msg)
+                STATE_BRIDGE.add_log(lvl, localize(msg, russian=_.current == "Русский"))  # the file keeps the original
         except Exception:
             pass
