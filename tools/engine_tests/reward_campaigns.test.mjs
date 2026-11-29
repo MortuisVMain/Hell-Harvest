@@ -206,3 +206,13 @@ test('the two reward switches: the slot is on unless the setting is false, the a
   assert.deepEqual(rewardSwitches({ reward_campaigns_enabled: false, reward_auto_queue: true }), { disabled: true, slot: true, autoQueue: true });
   assert.deepEqual(rewardSwitches(null), { disabled: true, slot: true, autoQueue: false });
 });
+
+test('a multi-day campaign whose days are all done is finished, not "day 7 of 6" and farmable (live 2026-11-29)', () => {
+  const allDone = watch({ dailyGoal: 60, watchedToday: 0, daysDone: 6, daysTotal: 6 });
+  assert.equal(rewardDayText(allDone), 'все дни выполнены');
+  assert.deepEqual(rewardQueueStatus(allDone), { kind: 'done', label: 'все дни выполнены' });
+  assert.deepEqual(rewardFarmAction(allDone, null), { mode: 'blocked', reason: 'Все дни выполнены' });
+  const lastDay = watch({ dailyGoal: 60, watchedToday: 10, daysDone: 5, daysTotal: 6 });
+  assert.equal(rewardDayText(lastDay), 'день 6 из 6');
+  assert.equal(rewardFarmAction(lastDay, null).mode, 'start');
+});
