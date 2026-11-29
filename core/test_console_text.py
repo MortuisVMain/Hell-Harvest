@@ -29,6 +29,7 @@ class ConsoleText(unittest.TestCase):
             "FGC process terminated with exit code 0": "Сбор раздач завершён (код 0)",
             "Other copies check: 0 dead entries removed, 0 findings left": "Проверка других копий: удалено записей 0, находок 0",
             "copperking314 status has been updated (drops: enabled -> enabled)": "copperking314: статус канала обновлён",
+            "[WATCHING] Streamer: iAmDar": "[WATCHING] Стример: iAmDar",
         }
         for line, expected in cases.items():
             with self.subTest(line=line):

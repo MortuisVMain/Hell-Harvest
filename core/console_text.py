@@ -20,6 +20,7 @@ _RULES: list[tuple[re.Pattern[str], str]] = [(re.compile(p), r) for p, r in (
     (r"^FGC process terminated with exit code (-?\d+)$", r"Сбор раздач завершён (код \1)"),
     (r"^Other copies check: (\d+) dead entries removed, (\d+) findings left$", r"Проверка других копий: удалено записей \1, находок \2"),
     (r"^(\S+) status has been updated \(drops: \w+ -> \w+\)$", r"\1: статус канала обновлён"),
+    (r"^\[WATCHING\] Streamer: (.+)$", r"[WATCHING] Стример: \1"),
 )]
 _CLAIM_RUN = re.compile(r"^Starting FGC claim run: stores=\[(.*?)\], headless=\w+$")
 
