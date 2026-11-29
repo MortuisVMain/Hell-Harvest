@@ -246,6 +246,14 @@ class SentinelMessages(TypedDict):
     engine_activated: str
     login_required_status: str
     login_code_log: str
+    status_idle: str
+    status_inventory: str
+    status_campaigns: str
+    status_cleanup: str
+    status_gathering: str
+    status_switching: str
+    watching_status: str
+    watching_log: str
 
 
 class Translation(TypedDict):
@@ -290,6 +298,14 @@ default_translation: Translation = {
         "engine_activated": "Twitch engine activated. Games in the queue: {count}.",
         "login_required_status": "Twitch login required: enter the code {code} in the browser",
         "login_code_log": "TWITCH LOGIN CODE: {code}. Open {uri} and confirm the sign-in!",
+        "status_idle": "Idle: looking for streams of the queued games",
+        "status_inventory": "Syncing the Twitch drops inventory...",
+        "status_campaigns": "Loading the available Twitch Drops campaigns...",
+        "status_cleanup": "Analysing streams: keeping the channels with drops...",
+        "status_gathering": "Looking for live streamers...",
+        "status_switching": "Switching to the best live stream...",
+        "watching_status": "Watching streamer: {name}",
+        "watching_log": "Connected to the stream of {name}",
     },
     "login": {
         "unexpected_content": (

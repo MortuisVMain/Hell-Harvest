@@ -194,21 +194,21 @@ _STATUS_STEP_RE = re.compile(r"\((\d+)/(\d+)\)\s*$")
 
 class HeadlessStatus:
     def update(self, text: str):
-        # Translate technical / English / archaic status strings into clear Russian
+        # Technical engine statuses become clear ones, in the interface language
         friendly_text = text
         lower_t = text.lower()
         if "idle" in lower_t or "вхолостую" in lower_t:
-            friendly_text = "Режим ожидания: поиск стримов для приоритетных игр"
+            friendly_text = _("sentinel", "status_idle")
         elif "fetching inventory" in lower_t or "получение инвентаря" in lower_t:
-            friendly_text = "Синхронизация инвентаря наград Twitch..."
+            friendly_text = _("sentinel", "status_inventory")
         elif "fetching campaigns" in lower_t or "получение кампаний" in lower_t:
-            friendly_text = "Загрузка доступных Twitch Drops кампаний..."
+            friendly_text = _("sentinel", "status_campaigns")
         elif "cleaning up" in lower_t or "очистка" in lower_t:
-            friendly_text = "Анализ стримов: фильтрация каналов с дропами..."
+            friendly_text = _("sentinel", "status_cleanup")
         elif "gathering" in lower_t or "сбор" in lower_t:
-            friendly_text = "Поиск активных онлайн-стримеров..."
+            friendly_text = _("sentinel", "status_gathering")
         elif "switching" in lower_t or "переключение" in lower_t:
-            friendly_text = "Переключение на лучший активный стрим..."
+            friendly_text = _("sentinel", "status_switching")
 
         STATE_BRIDGE.status_text = friendly_text
         # a counter ("... (5/104)") goes to INFO only at its last step: every inventory sync wrote 105 lines
@@ -307,8 +307,8 @@ class HeadlessChannels:
         STATE_BRIDGE.watching_channel = name
         if STATE_BRIDGE.active_drop:
             STATE_BRIDGE.active_drop["channel_name"] = name
-        STATE_BRIDGE.status_text = f"Просмотр стримера: {name}"
-        STATE_BRIDGE.add_log("WATCH", f"Подключен к трансляции стримера: {name}")
+        STATE_BRIDGE.status_text = _("sentinel", "watching_status").format(name=name)
+        STATE_BRIDGE.add_log("WATCH", _("sentinel", "watching_log").format(name=name))
         logger.info(f"[WATCHING] Streamer: {name}")
 
     def clear_watching(self):
