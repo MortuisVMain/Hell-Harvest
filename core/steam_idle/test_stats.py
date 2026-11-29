@@ -558,6 +558,9 @@ class ControllerStatsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ctl.start())
         await self.env.wait_running()
         await asyncio.sleep(0.05)
+        # the fake clock moves only when the farm sleeps; on a slow machine it had not slept yet, so no time was held
+        # and nothing was written (release CI 2026-11-29): the crash comes 30 s into the run, always
+        self.env.now += 30
         await ctl._abort_run()
         self.assertEqual(ctl._stats._last[1], {}, "nothing is held after the crash")
         self.assertTrue((self.dir / STATS_FILE_NAME).is_file())
