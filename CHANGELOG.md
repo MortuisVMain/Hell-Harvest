@@ -4,6 +4,9 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
+## [4.4.7] - 2026-11-29
+- The in-app console shows the Steam IDLE lines in Russian too in a Russian interface (farm started/stopped/continued after a restart, scan, the game being idled with the cards left, playtime phase, achievements run); the log file keeps the original text.
+
 ## [4.4.6] - 2026-11-29
 - Update dialog: the release notes are shown readably (headings, bullets, bold) in the interface language instead of raw markdown with the English half first; the bar ends at "done 100 %" instead of stopping at "extracting 96%"; the stages have labels; once installed the title says so.
 - Fixed: a reward campaign with every day done still said "сегодня 0/60" in the dashboard group and the shelf goal line; it reads "все дни выполнены". The watch goal line is translated in English now.

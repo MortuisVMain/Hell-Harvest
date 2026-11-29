@@ -21,6 +21,15 @@ _RULES: list[tuple[re.Pattern[str], str]] = [(re.compile(p), r) for p, r in (
     (r"^Other copies check: (\d+) dead entries removed, (\d+) findings left$", r"Проверка других копий: удалено записей \1, находок \2"),
     (r"^(\S+) status has been updated \(drops: \w+ -> \w+\)$", r"\1: статус канала обновлён"),
     (r"^\[WATCHING\] Streamer: (.+)$", r"[WATCHING] Стример: \1"),
+    (r"^card farm continued after the restart$", "Фарм карточек продолжен после перезапуска"),
+    (r"^the card farm stopped too long ago to continue by itself$", "Фарм карточек остановлен давно: сам не продолжается"),
+    (r"^Farm run started$", "Фарм карточек запущен"),
+    (r"^Farm run stopped$", "Фарм карточек остановлен"),
+    (r"^Scan: (\d+) games with drops, (\d+) refund-held$", r"Игр с карточками: \1, на возврате: \2"),
+    (r"^Idling (.+) \(\d+\), (\d+) drops left$", r"Фармим \1, осталось карточек: \2"),
+    (r"^Playtime phase finished$", "Фаза набора часов закончена"),
+    (r"^Achievements run stopped$", "Выдача достижений остановлена"),
+    (r"^Achievements run finished: (\d+) unlocked$", r"Выдача достижений закончена: получено \1"),
 )]
 _CLAIM_RUN = re.compile(r"^Starting FGC claim run: stores=\[(.*?)\], headless=\w+$")
 

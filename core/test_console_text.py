@@ -30,6 +30,11 @@ class ConsoleText(unittest.TestCase):
             "Other copies check: 0 dead entries removed, 0 findings left": "Проверка других копий: удалено записей 0, находок 0",
             "copperking314 status has been updated (drops: enabled -> enabled)": "copperking314: статус канала обновлён",
             "[WATCHING] Streamer: iAmDar": "[WATCHING] Стример: iAmDar",
+            "card farm continued after the restart": "Фарм карточек продолжен после перезапуска",
+            "Farm run started": "Фарм карточек запущен",
+            "Scan: 1 games with drops, 0 refund-held": "Игр с карточками: 1, на возврате: 0",
+            "Idling Moonlighter 2: The Endless Vault (2350790), 3 drops left": "Фармим Moonlighter 2: The Endless Vault, осталось карточек: 3",
+            "Farm run stopped": "Фарм карточек остановлен",
         }
         for line, expected in cases.items():
             with self.subTest(line=line):
