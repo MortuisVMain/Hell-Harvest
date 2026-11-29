@@ -191,6 +191,16 @@ public static class BrightnessReading
     }
 }
 
+public static class MasterBrightness
+{
+    /// <summary>
+    /// The master dial: the user's value once they set it (or polled), before that the average the displays report.
+    /// The host started at a made-up 75, so a fresh start showed "75%" over a screen at 70%.
+    /// </summary>
+    public static int Shown(bool userSet, int current, IReadOnlyList<int> displays) =>
+        userSet || displays.Count == 0 ? current : (int)Math.Round(displays.Average());
+}
+
 public static class MonitorIds
 {
     /// <summary>
