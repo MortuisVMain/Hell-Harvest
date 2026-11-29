@@ -22,6 +22,14 @@ class ExcludedGameIsNotFarmable(unittest.TestCase):
         s.mark_excluded(g, ["World of Tanks"])
         self.assertEqual(g, {"name": "Albion Online", "farmable": True})
 
+    def test_a_game_taken_out_of_the_exclusions_loses_the_mark(self):
+        # the catalog dicts are cached between polls: the mark must not outlive the exclusion
+        g = {"name": "World of Tanks"}
+        s.mark_excluded(g, ["World of Tanks"])
+        s.mark_excluded(g, [])
+        self.assertNotIn("farmable", g)
+        self.assertNotIn("not_farmable_reason", g)
+
     def test_the_state_marks_every_catalog_game(self):
         src = inspect.getsource(s.SentinelSupervisor.get_full_state)
         self.assertIn("mark_excluded(g, excluded)", src)

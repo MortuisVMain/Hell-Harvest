@@ -234,11 +234,18 @@ class RefusalLog:
 _REFUSALS = RefusalLog()
 
 
+EXCLUDED_REASON = "в исключениях: не фармится"
+
+
 def mark_excluded(g: dict, excluded) -> None:
     """The engine never farms an excluded game, even a queued one (twitch.py wanted_games, same name matching): the
-    state says so, so a game in both lists is not shown as running."""
+    state says so, so a game in both lists is not shown as running. The catalog dicts are cached between polls, so a
+    game taken out of the exclusions loses the mark."""
     if any(smart_game_match(g.get("name", ""), ex) for ex in excluded):
-        g["farmable"], g["not_farmable_reason"] = False, "в исключениях: не фармится"
+        g["farmable"], g["not_farmable_reason"] = False, EXCLUDED_REASON
+    elif g.get("not_farmable_reason") == EXCLUDED_REASON:
+        g.pop("farmable", None)
+        g.pop("not_farmable_reason", None)
 
 
 _SECRET_SETTING = re.compile(r"token|webhook|password|secret|api_?key", re.IGNORECASE)
