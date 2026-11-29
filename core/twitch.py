@@ -839,14 +839,12 @@ class Twitch:
                         if smart_game_match(k, forced_game_target):
                             self.game_cooldowns.pop(k, None)
 
-                    # Check if forced game already has all drops claimed
-                    forced_campaigns = [c for c in self.inventory if _is_forced(c.game.name)]
-                    all_finished = bool(forced_campaigns and all(c.finished for c in forced_campaigns))
-                    if all_finished:
-                        logger.info(f"[FORCED FARM] Все доступные Drops для игры '{forced_game_target}' уже получены (100%)! Возврат в авто-режим.")
+                    exit_reason = self._forced_exit_reason(forced_game_target)
+                    if exit_reason:
+                        logger.info(f"[FORCED FARM] {exit_reason}. Возврат в авто-режим.")
                         try:
                             from gui_headless import STATE_BRIDGE
-                            STATE_BRIDGE.add_log("INFO", f"Все награды для '{forced_game_target}' уже собраны (100%). Возврат в авто-режим.")
+                            STATE_BRIDGE.add_log("INFO", f"{exit_reason}. Возврат в авто-режим.")
                             STATE_BRIDGE.forced_game = None
                         except Exception as exc:
                             logger.debug("Could not notify STATE_BRIDGE of forced_game clear: %s", exc)
@@ -1565,6 +1563,16 @@ class Twitch:
         active_campaign = self.get_active_campaign(channel)
         if active_campaign and (active_drop := active_campaign.first_drop) is not None:
             active_drop.display()
+
+    def _forced_exit_reason(self, forced: str) -> Optional[str]:
+        """Why a forced game goes back to the queue, or None: all its drops are claimed, or the loaded inventory has no
+        campaign for it (nothing to farm, and without this the engine watched a stream with no drops until cancelled)."""
+        campaigns = [c for c in self.inventory if smart_game_match(c.game.name, forced)]
+        if campaigns and all(c.finished for c in campaigns):
+            return f"Все награды для '{forced}' уже собраны (100%)"
+        if not campaigns and self.inventory:
+            return f"У игры '{forced}' сейчас нет кампании, фармить нечего"
+        return None
 
     def _forced_drop_game(self) -> Optional[str]:
         """The forced game name for the drops logic: a forced reward campaign (`reward:<id>`) is not a game."""
