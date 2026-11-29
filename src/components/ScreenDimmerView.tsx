@@ -29,9 +29,10 @@ const SLEEP_TIMER_PRESETS = [
 
 // Raw names look like "Laptop_Internal" or "\\.\DISPLAY1": show a human name, keep the raw one for the tooltip
 const monitorLabel = (mon: DisplayMonitor, idx: number): string => {
+  if (mon.is_laptop_internal) return 'Встроенный дисплей'; // the host names it in Russian
   const clean = String(mon.name || '').replace(/^[^\wА-Яа-я#]+/, '').trim();
   if (!clean || /^laptop[_ ]?internal/i.test(clean)) {
-    return mon.is_laptop_internal ? 'Встроенный дисплей' : `Экран ${idx + 1}`;
+    return `Экран ${idx + 1}`;
   }
   return clean;
 };

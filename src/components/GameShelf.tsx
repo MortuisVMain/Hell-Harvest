@@ -1151,7 +1151,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                     }}
                     title={isExcluded ? 'В исключениях (нельзя в очередь)' : isRemoved ? 'В удалённых (нельзя в очередь)' : 'В очереди: игра фармится раньше игр не из очереди, в порядке очереди'}
                   >
-                    В очередь
+                    В очереди
                   </span>
                   <span 
                     className={`r-step ${isForced ? 'force' : ''} ${isExcluded || isRemoved || noFarm ? 'opacity-40 cursor-not-allowed' : ''}`}
