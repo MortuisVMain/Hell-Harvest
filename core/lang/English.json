@@ -29,7 +29,15 @@
         "queue_waiting_status": "Waiting for campaigns: {count} games in the queue",
         "engine_activated": "Twitch engine activated. Games in the queue: {count}.",
         "login_required_status": "Twitch login required: enter the code {code} in the browser",
-        "login_code_log": "TWITCH LOGIN CODE: {code}. Open {uri} and confirm the sign-in!"
+        "login_code_log": "TWITCH LOGIN CODE: {code}. Open {uri} and confirm the sign-in!",
+        "status_idle": "Idle: looking for streams of the queued games",
+        "status_inventory": "Syncing the Twitch drops inventory...",
+        "status_campaigns": "Loading the available Twitch Drops campaigns...",
+        "status_cleanup": "Analysing streams: keeping the channels with drops...",
+        "status_gathering": "Looking for live streamers...",
+        "status_switching": "Switching to the best live stream...",
+        "watching_status": "Watching streamer: {name}",
+        "watching_log": "Connected to the stream of {name}"
     },
     "login": {
         "unexpected_content": "Unexpected content type returned, usually due to being redirected. Do you need to login for internet access?",

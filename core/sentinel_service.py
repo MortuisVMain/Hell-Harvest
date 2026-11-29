@@ -234,6 +234,20 @@ class RefusalLog:
 _REFUSALS = RefusalLog()
 
 
+EXCLUDED_REASON = "в исключениях: не фармится"
+
+
+def mark_excluded(g: dict, excluded) -> None:
+    """The engine never farms an excluded game, even a queued one (twitch.py wanted_games, same name matching): the
+    state says so, so a game in both lists is not shown as running. The catalog dicts are cached between polls, so a
+    game taken out of the exclusions loses the mark."""
+    if any(smart_game_match(g.get("name", ""), ex) for ex in excluded):
+        g["farmable"], g["not_farmable_reason"] = False, EXCLUDED_REASON
+    elif g.get("not_farmable_reason") == EXCLUDED_REASON:
+        g.pop("farmable", None)
+        g.pop("not_farmable_reason", None)
+
+
 _SECRET_SETTING = re.compile(r"token|webhook|password|secret|api_?key", re.IGNORECASE)
 
 
@@ -730,6 +744,7 @@ class SentinelSupervisor:
                     camps_of_game.setdefault(key, []).append(camp)
             user_linked_set = {str(k).strip().lower() for k in self.settings.get("user_linked_games", [])}
             trophy_games_set = {t.get("game", "").strip().lower() for t in trophies if t.get("game")}
+            excluded = self.settings.get("excluded_games", [])
 
             for g in catalog_games:
                 gn = g.get("name", "").strip().lower()
@@ -804,6 +819,7 @@ class SentinelSupervisor:
                         # the public catalog lists it, but the engine's inventory has no such campaign: it cannot be farmed
                         g["farmable"] = False
                         g["not_farmable_reason"] = "кампании нет в инвентаре Twitch"
+                mark_excluded(g, excluded)
 
             # Also synthesize any campaigns from inventory that have claimed drops or are finished, but not yet in catalog
             matched_cat_names = {g.get("name", "").strip().lower() for g in catalog_games}
@@ -2267,6 +2283,10 @@ class SentinelSupervisor:
             await self.steam_idle.resume_after_restart()
         except Exception as exc:
             logger.error("Steam IDLE farm could not be continued after the restart: %s", exc, exc_info=True)
+        try:  # after the resume, which checks the session itself when it needs it
+            await self.steam_idle.check_on_start()
+        except Exception as exc:
+            logger.error("Steam Community session could not be checked at start: %s", exc, exc_info=True)
 
     async def cover_keeper_loop(self):
         """Every half hour: check the covers of games not judged yet and find replacements for the broken or missing ones."""

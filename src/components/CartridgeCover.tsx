@@ -63,6 +63,7 @@ export const CartridgeCover: React.FC<{ name: string; boxArt?: string; compact?:
 
   return (
     <img
+      key={currentSrc}
       src={currentSrc}
       alt={decorative ? '' : name}
       style={{ width: '100%', height: '100%', objectFit: 'cover' }}

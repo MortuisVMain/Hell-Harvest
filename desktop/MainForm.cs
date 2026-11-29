@@ -1968,6 +1968,7 @@ namespace TwitchDropsSentinel
                         if (monId == "master")
                         {
                             _masterBrightness = clamped;
+                            _masterSet = true;
                             foreach (var m in allMons)
                             {
                                 _monitorBrightnessMap[m.Id] = clamped;
@@ -1980,6 +1981,7 @@ namespace TwitchDropsSentinel
                             {
                                 var vals = allMons.Select(m => _monitorBrightnessMap.TryGetValue(m.Id, out int known) ? known : m.CurrentBrightness);
                                 _masterBrightness = (int)Math.Round(vals.Average());
+                                _masterSet = true;
                             }
                         }
 
@@ -3505,6 +3507,7 @@ else
 
 
         private int _masterBrightness = 75;
+        private bool _masterSet; // set by the user or a poll; before that the dial shows what the displays report
 
         private bool _isBlackout = false;
 
@@ -4361,6 +4364,7 @@ else
             if (targets.Count > 0)
             {
                 _masterBrightness = (int)Math.Round(targets.Average());
+                _masterSet = true;
             }
             NotifyWebviewDimmerState();
         }
@@ -4380,6 +4384,7 @@ else
             {
 
                 _masterBrightness = clamped;
+                            _masterSet = true;
 
                 var mons = GetHardwareMonitors();
 
@@ -4563,7 +4568,10 @@ else
                 {
                     // The poll shows what the hardware reports; the saved baseline is not touched
                     _masterBrightness = (int)Math.Round(monitors.Average(m => m.CurrentBrightness));
+                    _masterSet = true;
                 }
+                if (!_isBlackout)
+                    _masterBrightness = MasterBrightness.Shown(_masterSet, _masterBrightness, monitors.Select(m => m.CurrentBrightness).ToList());
 
                 var stateObj = new
 

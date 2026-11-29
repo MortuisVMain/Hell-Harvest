@@ -92,9 +92,13 @@ const hasWatchGoal = (campaign) =>
   hasGroups(campaign) ? campaign.groups.some((g) => g?.goalKind === 'watch' && num(g.minutes) > 0) : num(campaign?.minutesGoal) > 0;
 
 /** What the "Farm now" button does: stop (it is the forced target), start, or stay blocked with the reason for the tooltip. */
+/** Every day of a multi-day campaign is done: the service refuses to farm it (reward_watch.ineligible_reason). */
+const daysExhausted = (campaign) => num(campaign?.daysTotal) > 0 && num(campaign?.daysDone) >= num(campaign?.daysTotal);
+
 export const rewardFarmAction = (campaign, forcedGame) => {
   if (campaign && forcedGame === rewardQueueKey(campaign.id)) return { mode: 'stop', reason: '' };
   if (campaign?.earned) return { mode: 'blocked', reason: 'Награда уже получена' };
+  if (daysExhausted(campaign)) return { mode: 'blocked', reason: 'Все дни выполнены' };
   if (campaign?.doneToday) return { mode: 'blocked', reason: 'Цель на сегодня выполнена' };
   if (campaign?.farmable === true) return { mode: 'start', reason: '' };
   if (!hasWatchGoal(campaign)) return { mode: 'blocked', reason: 'Только подписка — Hell Harvest платное не делает' };
@@ -203,6 +207,7 @@ export const rewardMatchesQuery = (campaign, query) => {
  *  service cannot tell how many days there are, '' without a daily goal or before anything was watched. */
 export const rewardDayText = (campaign) => {
   if (!num(campaign?.dailyGoal)) return '';
+  if (daysExhausted(campaign)) return 'все дни выполнены';
   const done = num(campaign?.daysDone);
   if (done === 0 && num(campaign?.watchedToday) === 0 && campaign?.doneToday !== true) return '';
   const day = campaign?.doneToday === true ? Math.max(done, 1) : done + 1;
@@ -225,6 +230,7 @@ export const rewardSwitches = (settings) => ({
 export const rewardQueueStatus = (campaign) => {
   if (!campaign) return { kind: 'none', label: REWARD_GONE_TEXT };
   if (campaign.earned) return { kind: 'done', label: 'награда получена' };
+  if (daysExhausted(campaign)) return { kind: 'done', label: 'все дни выполнены' };
   if (campaign.doneToday) return { kind: 'done', label: 'цель на сегодня выполнена' };
   if (campaign.farmable === true) return { kind: 'running', label: rewardTodayText(campaign) || 'идёт' };
   return { kind: 'none', label: rewardFarmAction(campaign, null).reason };

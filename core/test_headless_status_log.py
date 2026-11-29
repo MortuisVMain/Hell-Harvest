@@ -3,6 +3,7 @@ import logging
 import unittest
 
 from gui_headless import STATE_BRIDGE, HeadlessStatus
+from translate import _
 
 LOGGER = "TwitchDrops.HeadlessGUI"
 
@@ -24,6 +25,8 @@ class CounterStatusLog(unittest.TestCase):
         self.assertEqual(STATE_BRIDGE.status_text, "Добавление кампаний в инвентарь... (1/3)")
 
     def test_a_plain_status_stays_at_info(self):
+        self.addCleanup(_.set_language, _.current)
+        _.set_language("Русский")
         self.assertEqual(self.info_lines(["fetching inventory"]), ["[STATUS] Синхронизация инвентаря наград Twitch..."])
 
 

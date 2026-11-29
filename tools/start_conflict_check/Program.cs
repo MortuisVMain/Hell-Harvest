@@ -39,6 +39,13 @@ try
     // language and text
     Check(!StartConflict.IsRussian(NewDir, "ru"), "the app's own language setting wins over the system language");
     Check(StartConflict.IsRussian(Nowhere, "ru") && !StartConflict.IsRussian(Nowhere, "en"), "without a setting the system language decides");
+    // live 2026-11-29: the UI was Russian (config.json) but the engine file kept its default "English", so the health
+    // center and its event log came out in English
+    string UiDir = Path.Combine(root, "Ui Copy");
+    Directory.CreateDirectory(Path.Combine(UiDir, "core"));
+    File.WriteAllText(Path.Combine(UiDir, "core", "settings.json"), "{ \"language\": \"English\" }");
+    File.WriteAllText(Path.Combine(UiDir, "config.json"), "{ \"language\": \"\\u0420\\u0443\\u0441\\u0441\\u043a\\u0438\\u0439\" }");
+    Check(StartConflict.IsRussian(UiDir, "en"), "the UI language in config.json wins over the engine file's default, escaped or not");
     string ru = StartConflict.DialogText("3.7.0", OldDir, true);
     string en = StartConflict.DialogText("3.7.0", OldDir, false);
     Check(ru.Contains("Запущена другая копия v3.7.0") && ru.Contains(OldDir) && ru.Contains("Закрыть её и запустить эту?"), "Russian text names the version and folder and asks");

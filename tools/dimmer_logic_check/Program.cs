@@ -173,6 +173,14 @@ void Tick(bool reverse = false, bool settle = true)
     Check(!muted && unmuteCalls == 1, "and returns the sound");
 }
 
+// C11: the master dial before the user touched it (live 2026-11-29: "75%" over a laptop screen at 70%)
+{
+    Check(MasterBrightness.Shown(userSet: false, current: 75, displays: new[] { 70 }) == 70, "untouched: the dial shows what the display reports");
+    Check(MasterBrightness.Shown(userSet: false, current: 75, displays: new[] { 70, 41 }) == 56, "untouched, two displays: their average");
+    Check(MasterBrightness.Shown(userSet: true, current: 40, displays: new[] { 70 }) == 40, "set by the user: the user's value stays");
+    Check(MasterBrightness.Shown(userSet: false, current: 75, displays: Array.Empty<int>()) == 75, "no display read: the value is kept");
+}
+
 // C10: what a poll shows
 {
     var cache = new Dictionary<string, int> { ["m"] = 80 };

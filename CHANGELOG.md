@@ -4,6 +4,19 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
+## [4.4.5] - 2026-11-29
+- Fixed: channel points stopped growing after 26 Nov (balance 0 after hours of watching, no bonus chests). The engine only fetched the video, which advances drops but not points, and never sent the "minute-watched" event Twitch credits points for. It is sent every watch beat now (live check: +10 per 5 minutes again).
+- Fixed: "farm now" on a game without a running campaign stopped every real farm: the engine watched a stream with no drops and never went back to the queue. The shelf button is off for such games (with the reason), and the engine itself returns to the queue when a forced game has no campaign.
+- Fixed: a game that is both queued and excluded was shown as running ("идёт · 1 дроп", "ждём стримеров") although the engine never farms an excluded game. It now reads "в исключениях: не фармится".
+- Fixed: giveaway claim dates in the collection were a day ahead for evening claims (local time was read as UTC).
+- Fixed: while the off-queue list was rebuilt at start, a card could briefly show another game's cover.
+- Steam IDLE checks the Community session by itself at start instead of showing "not checked yet" until a manual check.
+- Channel points also grow while a reward campaign is watched (the minute-watched event goes with every good watch beat of both loops).
+- Fixed: the health center and its event log were English in a Russian interface (the host read the engine file's default language); the interface language now decides.
+- Fixed: the dimmer's master dial started at a made-up 75% over a screen at 70%; until you set it, it shows what the displays report.
+- Fixed: a reward campaign with every day done showed "день 7 из 6", an active "farm now" and counted as available; it reads "все дни выполнены" and is shown as done.
+- English interface: engine status lines (idle, syncing, searching, switching, "connected to the stream") follow the interface language; the shelf switch says "In queue" for a queued game instead of "Add to queue"; the laptop screen is named "Built-in display".
+
 ## [4.4.4] - 2026-11-28
 - Dashboard: the stage pills under the current target showed fixed placeholders ("1. Initial reward" always ticked, "3. Final trophy" always empty). They now show the game's real drops: claimed of all, the current drop, and how many are left after it.
 - A page left open without the API token (an old browser tab, a second copy) no longer floods the log with two "Refused ... missing or wrong API token" lines every 5 seconds: each is logged once, then at most every 10 minutes with a count.

@@ -1546,7 +1546,7 @@ const filteredLogs = useMemo(() => {
                   }
                   return (
                     <div
-                      key={idx}
+                      key={g.name}
                       className={`override-pill-card ${isForced ? 'forced' : ''} ${overrideLate(g) ? 'late' : ''}`}
                       onClick={() => {
                         playClick();

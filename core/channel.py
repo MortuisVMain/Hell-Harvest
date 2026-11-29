@@ -13,7 +13,7 @@ from typing import Any, SupportsInt, cast, TYPE_CHECKING
 import aiohttp
 from yarl import URL
 
-from utils import Game, json_minify, isonow
+from utils import Game, json_minify
 from exceptions import MinerException, RequestException
 from constants import CALL, GQL_QUERIES, ONLINE_DELAY, URLType, GQLQuery
 
@@ -46,26 +46,19 @@ class Stream:
 
     @property
     def _watch_payload(self) -> list[JsonType]:
-        return [
-            {
-                "event": "minute-watched",
-                "properties": {
-                    "broadcast_id": str(self.broadcast_id),
-                    "channel_id": str(self.channel.id),
-                    "channel": self.channel._login,
-                    "client_time": isonow(),
-                    "game": self.game.name if self.game is not None else "",
-                    "game_id": str(self.game.id) if self.game is not None else "",
-                    "hidden": False,
-                    "is_live": True,
-                    "live": True,
-                    "logged_in": True,
-                    "minutes_logged": 1,
-                    "muted": False,
-                    "user_id": self.channel._twitch._auth_state.user_id,
-                }
-            }
-        ]
+        # the shape Twitch credits channel points for (live 2026-11-29: this one earned +10 per 5 min, the older, longer
+        # one without "player" earned nothing)
+        properties: JsonType = {
+            "channel_id": str(self.channel.id),
+            "broadcast_id": str(self.broadcast_id),
+            "player": "site",
+            "user_id": self.channel._twitch._auth_state.user_id,
+            "live": True,
+            "channel": self.channel._login,
+        }
+        if self.game is not None:
+            properties["game"], properties["game_id"] = self.game.name, str(self.game.id)
+        return [{"event": "minute-watched", "properties": properties}]
 
     @property
     def spade_payload(self) -> JsonType:

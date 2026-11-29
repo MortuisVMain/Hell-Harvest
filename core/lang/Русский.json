@@ -29,7 +29,15 @@
         "queue_waiting_status": "Ожидание кампаний: игр в очереди {count}",
         "engine_activated": "Twitch Engine активирован. Игр в очереди: {count}.",
         "login_required_status": "Требуется вход в Twitch: введите код {code} в браузере",
-        "login_code_log": "КОД АВТОРИЗАЦИИ TWITCH: {code} — откройте {uri} и подтвердите вход!"
+        "login_code_log": "КОД АВТОРИЗАЦИИ TWITCH: {code} — откройте {uri} и подтвердите вход!",
+        "status_idle": "Режим ожидания: поиск стримов для приоритетных игр",
+        "status_inventory": "Синхронизация инвентаря наград Twitch...",
+        "status_campaigns": "Загрузка доступных Twitch Drops кампаний...",
+        "status_cleanup": "Анализ стримов: фильтрация каналов с дропами...",
+        "status_gathering": "Поиск активных онлайн-стримеров...",
+        "status_switching": "Переключение на лучший активный стрим...",
+        "watching_status": "Просмотр стримера: {name}",
+        "watching_log": "Подключен к трансляции стримера: {name}"
     },
     "login": {
         "chrome": {

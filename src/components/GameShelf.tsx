@@ -10,6 +10,7 @@ import { RewardHiddenList } from './RewardHiddenList';
 import { useRewardActions } from '../hooks/useRewardActions';
 import { hiddenRewardIds, queueItems, rewardMatchesQuery, rewardQueueKey, usableRewardCampaigns, visibleRewardCampaigns } from '../utils/rewardCampaigns.mjs';
 import { CartridgeCover } from './CartridgeCover';
+import { forceFarmBlock } from '../utils/forceFarm.mjs';
 import { useTactileAudio } from '../hooks/useTactileAudio';
 
 interface GameShelfProps {
@@ -510,6 +511,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
 
   const renderListRow = (game: GameItem) => {
     const isForced = forcedGame === game.name;
+    const noFarm = isForced ? null : forceFarmBlock(game);
     const priorityIndex = priorityList.indexOf(game.name);
     const isInPriority = priorityIndex !== -1;
     const isExcluded = excludedList.includes(game.name);
@@ -559,6 +561,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
               <button
                 className={`tactile-btn ${isForced ? 'active-amber' : ''}`}
                 style={{ minHeight: '24px', fontSize: 'var(--fs-xs)' }}
+                disabled={Boolean(noFarm)}
                 onClick={() => {
                   playClick();
                   if (isForced) {
@@ -567,7 +570,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                     onForceFarm(game.name);
                   }
                 }}
-                title={isForced ? 'Отменить принудительный фарм' : 'Фармить эту игру прямо сейчас, вне очереди'}
+                title={isForced ? 'Отменить принудительный фарм' : noFarm ?? 'Фармить эту игру прямо сейчас, вне очереди'}
               >
                 {isForced ? <X className="ui-icon" aria-hidden="true" focusable="false" /> : <Zap className="ui-icon" aria-hidden="true" focusable="false" />} {isForced ? 'Отменить' : 'Сейчас'}
               </button>
@@ -843,6 +846,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
             if (!item.game) return renderReward(item, 'tile');
             const game = item.game;
             const isForced = forcedGame === game.name;
+            const noFarm = isForced ? null : forceFarmBlock(game);
             const priorityIndex = priorityList.indexOf(game.name);
             const isInPriority = priorityIndex !== -1;
             const isExcluded = excludedList.includes(game.name);
@@ -1147,15 +1151,19 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                     }}
                     title={isExcluded ? 'В исключениях (нельзя в очередь)' : isRemoved ? 'В удалённых (нельзя в очередь)' : 'В очереди: игра фармится раньше игр не из очереди, в порядке очереди'}
                   >
-                    В очередь
+                    В очереди
                   </span>
                   <span 
-                    className={`r-step ${isForced ? 'force' : ''} ${isExcluded || isRemoved ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    className={`r-step ${isForced ? 'force' : ''} ${isExcluded || isRemoved || noFarm ? 'opacity-40 cursor-not-allowed' : ''}`}
                     data-state="FORCE #1"
                     onClick={() => {
                       playClick();
                       if (isExcluded || isRemoved) {
                         if (onShowToast) onShowToast(isExcluded ? 'В исключениях (нельзя в очередь)' : 'В удалённых (нельзя в очередь)');
+                        return;
+                      }
+                      if (noFarm) {
+                        if (onShowToast) onShowToast(noFarm);
                         return;
                       }
                       if (isForced) {
@@ -1164,7 +1172,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                         if (onForceFarm) onForceFarm(game.name);
                       }
                     }}
-                    title={isExcluded ? 'В исключениях (нельзя в очередь)' : isRemoved ? 'В удалённых (нельзя в очередь)' : isForced ? 'Нажмите для отмены принудительного фарма' : 'Собирать сейчас: игра встаёт первой поверх очереди, пока вы не отмените или не получены все её награды'}
+                    title={isExcluded ? 'В исключениях (нельзя в очередь)' : isRemoved ? 'В удалённых (нельзя в очередь)' : isForced ? 'Нажмите для отмены принудительного фарма' : noFarm ?? 'Собирать сейчас: игра встаёт первой поверх очереди, пока вы не отмените или не получены все её награды'}
                   >
                     Фармить сейчас
                   </span>
