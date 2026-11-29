@@ -731,6 +731,21 @@ class SteamIdleController:
         logger.info("the card farm was not continued after the restart: %s", refusal)
         return False
 
+    async def check_on_start(self) -> bool:
+        """At service start: ask Steam Community once, so the tab shows the real session instead of "not checked yet".
+        Steam may still be starting after a boot, so its refusal is retried until RESUME_WINDOW ends. True: a check began."""
+        for _attempt in range(int(RESUME_WINDOW // RESUME_RETRY)):
+            if self._closed or self._session != "unknown":
+                return False  # checked meanwhile (a resumed farm, the user)
+            refusal = self.check()
+            if refusal is None:
+                return True
+            if refusal not in ("steam_not_running", "steam_signed_out"):
+                return False
+            await self._sleep(RESUME_RETRY)
+        logger.info("Steam Community was not checked at start: Steam did not come up")
+        return False
+
     def _wind_down(self) -> None:
         """Thread: kill the in-flight reads, let a blocked step finish (the closed farm holds nothing), release all."""
         try:

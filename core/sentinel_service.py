@@ -2267,6 +2267,10 @@ class SentinelSupervisor:
             await self.steam_idle.resume_after_restart()
         except Exception as exc:
             logger.error("Steam IDLE farm could not be continued after the restart: %s", exc, exc_info=True)
+        try:  # after the resume, which checks the session itself when it needs it
+            await self.steam_idle.check_on_start()
+        except Exception as exc:
+            logger.error("Steam Community session could not be checked at start: %s", exc, exc_info=True)
 
     async def cover_keeper_loop(self):
         """Every half hour: check the covers of games not judged yet and find replacements for the broken or missing ones."""
