@@ -234,6 +234,13 @@ class RefusalLog:
 _REFUSALS = RefusalLog()
 
 
+def mark_excluded(g: dict, excluded) -> None:
+    """The engine never farms an excluded game, even a queued one (twitch.py wanted_games, same name matching): the
+    state says so, so a game in both lists is not shown as running."""
+    if any(smart_game_match(g.get("name", ""), ex) for ex in excluded):
+        g["farmable"], g["not_farmable_reason"] = False, "в исключениях: не фармится"
+
+
 _SECRET_SETTING = re.compile(r"token|webhook|password|secret|api_?key", re.IGNORECASE)
 
 
@@ -730,6 +737,7 @@ class SentinelSupervisor:
                     camps_of_game.setdefault(key, []).append(camp)
             user_linked_set = {str(k).strip().lower() for k in self.settings.get("user_linked_games", [])}
             trophy_games_set = {t.get("game", "").strip().lower() for t in trophies if t.get("game")}
+            excluded = self.settings.get("excluded_games", [])
 
             for g in catalog_games:
                 gn = g.get("name", "").strip().lower()
@@ -804,6 +812,7 @@ class SentinelSupervisor:
                         # the public catalog lists it, but the engine's inventory has no such campaign: it cannot be farmed
                         g["farmable"] = False
                         g["not_farmable_reason"] = "кампании нет в инвентаре Twitch"
+                mark_excluded(g, excluded)
 
             # Also synthesize any campaigns from inventory that have claimed drops or are finished, but not yet in catalog
             matched_cat_names = {g.get("name", "").strip().lower() for g in catalog_games}

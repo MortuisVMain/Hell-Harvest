@@ -40,4 +40,5 @@ export const STATE: Record<string, string> = {
   'кампания требует привязки аккаунта игры или отключена в настройках': 'the campaign needs the game account linked or is disabled in settings',
   'ни один дроп нельзя заработать сейчас: все получены или не выполнены условия': 'no drop can be earned right now: all are claimed or the conditions are not met',
   'кампании нет в инвентаре Twitch': 'the campaign is not in the Twitch inventory',
+  'в исключениях: не фармится': 'excluded: not farmed',
 };
