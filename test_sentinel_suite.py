@@ -8874,12 +8874,14 @@ def test_installer_script_keeps_its_promises():
     assert '#define AppName "Hell Harvest"' in iss and "OutputBaseFilename=Hell_Harvest_Setup_v" in iss
     assert '#define AppExe "HellHarvest.exe"' in iss and '#define LegacyExe "TwitchDropsSentinel.exe"' in iss, "the exe was renamed in docs/adr/007"
     assert iss.count(r'Type: files; Name: "{app}\{#LegacyExe}"') == 2 and iss.index("[InstallDelete]") < iss.index(r'Name: "{app}\{#LegacyExe}"') < iss.index("[UninstallDelete]"), "upgrade and uninstall remove the old exe"
-    assert 'AppUserModelID: "{#AppUserModelID}"' in iss and '#define AppUserModelID "Mortuis_V_Studio.HellHarvest"' in iss, "shortcuts carry the window's AUMID"
+    assert 'AppUserModelID: "{#AppUserModelID}"' in iss and '#define AppUserModelID "Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1"' in iss, "shortcuts carry the window's AUMID, the one existing pins have"
     assert "procedure MigrateAutostart" in iss and "RegQueryBinaryValue(HKCU, ApprovedKey, LegacyRunValue, State)" in iss, "the 4.4.x autostart value moves with its enabled state"
     assert "SaveStringToFile(AddBackslash(ExpandConstant('{app}')) + IdsMarker" in iss and r'Name: "{app}\uninstall-ids.txt"' in iss, "the uninstaller marker is written and removed"
     assert "RemoveAutostartValue(RunValue);" in iss and "RemoveAutostartValue(LegacyRunValue);" in iss, "uninstall removes the autostart value under both names"
     assert "LegacySchedulerTask + '*'" in iss and "LegacySchedulerTask = 'FreeGamesClaimerStudio'" in iss and "SchedulerTask = 'HellHarvestGiveaways'" in iss, "uninstall removes the giveaways task under both names"
     assert re.search(r"#ifdef TEST_BUILD\n(?:;[^\n]*\n)*AppId=\{\{(?!18419608)", iss), "the check build has its own AppId, so the e2e check never touches a real install"
+    assert re.search(r"#ifdef TEST_BUILD\n(?:;[^\n]*\n)*DefaultDirName=\{%TEMP\}", iss), "a check build without /DIR installs under TEMP, never into a real install"
+    assert "refusing to run $What outside the scratch folder" in (WORKSPACE / "tools" / "check_installer.ps1").read_text(encoding="utf-8"), "the e2e check asserts /DIR before every setup run"
     for shared in (r'Name: "{autoprograms}\{#AppName}"', r'Subkey: "Software\Classes\hellharvest"'):
         line_at = iss.index(shared)
         assert iss.rfind("#ifndef TEST_BUILD", 0, line_at) > iss.rfind("#endif", 0, line_at), f"the check build must not create or remove {shared}: a real install shares it"

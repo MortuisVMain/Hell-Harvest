@@ -104,6 +104,33 @@ try
     Check(!LegacyMigration.HandOff(Legacy, (a, b) => false, s => { started.Add(s); return true; }, log.Add) && started.Count == 0, "a failed copy keeps running under the old name");
     Check(!LegacyMigration.HandOff(Legacy, (a, b) => true, s => false, log.Add), "a failed start keeps running under the old name");
 
+    // placing HellHarvest.exe: whole files only, never a downgrade
+    var versions = new Dictionary<string, Version?>(StringComparer.OrdinalIgnoreCase);
+    Version? VersionOf(string p) => File.Exists(p) ? versions.GetValueOrDefault(Path.GetFileName(p)) : null;
+    string place = Path.Combine(root, "Place");
+    Directory.CreateDirectory(place);
+    string src = Path.Combine(place, "TwitchDropsSentinel.exe"), dst = Path.Combine(place, "HellHarvest.exe");
+    File.WriteAllText(src, new string('x', 1000));
+    versions["TwitchDropsSentinel.exe"] = new Version(4, 4, 8);
+    versions["HellHarvest.exe"] = new Version(4, 4, 8);
+    Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add) && File.ReadAllText(dst).Length == 1000, "missing: the build is copied in");
+    Check(!Directory.EnumerateFiles(place, "*.tmp").Any(), "no temporary file is left");
+    File.WriteAllText(dst, "trunc");
+    Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add) && File.ReadAllText(dst).Length == 1000, "same version but cut short (power loss): replaced");
+    versions["HellHarvest.exe"] = null;
+    File.WriteAllText(dst, "garbage");
+    Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add) && File.ReadAllText(dst).Length == 1000, "unreadable as a build: replaced");
+    versions["HellHarvest.exe"] = new Version(4, 5, 0);
+    File.WriteAllText(dst, "newer build");
+    Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add) && File.ReadAllText(dst) == "newer build", "a newer HellHarvest.exe is never downgraded by a stale old-name exe");
+    versions["HellHarvest.exe"] = new Version(4, 4, 7);
+    Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add) && File.ReadAllText(dst).Length == 1000, "an older HellHarvest.exe is replaced");
+    versions["HellHarvest.exe"] = new Version(4, 4, 8);
+    using (var inUse = new FileStream(dst, FileMode.Open, FileAccess.Read, FileShare.Read))
+    {
+        Check(LegacyMigration.PlaceNewExe(src, dst, VersionOf, log.Add), "a complete one already in place (and in use) is used as it is");
+    }
+
     // deleting the old exe
     File.WriteAllText(Legacy, "old");
     File.WriteAllText(Legacy + ".old", "older");

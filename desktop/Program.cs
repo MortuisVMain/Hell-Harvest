@@ -149,18 +149,20 @@ namespace TwitchDropsSentinel
             catch { }
         }
 
+        /// <summary>The file version of a built exe, null for a missing or damaged file.</summary>
+        private static Version? ExeVersion(string path)
+        {
+            try { return Version.TryParse(FileVersionInfo.GetVersionInfo(path).FileVersion, out var v) ? v : null; }
+            catch (Exception ex) when (ex is FileNotFoundException || ex is IOException || ex is UnauthorizedAccessException) { return null; }
+        }
+
         /// <summary>True when this process runs as TwitchDropsSentinel.exe and HellHarvest.exe was started in its place (docs/adr/007-rename-internal-ids.md).</summary>
         private static bool HandOffFromLegacyExe(string[] args)
         {
             try
             {
                 return LegacyMigration.HandOff(Environment.ProcessPath ?? "",
-                    (from, to) =>
-                    {
-                        // never over an existing HellHarvest.exe: a stale old-name exe must not downgrade the one updates go into
-                        try { if (!File.Exists(to)) File.Copy(from, to); return true; }
-                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { LogMigration("copy failed: " + ex.Message); return false; }
-                    },
+                    (from, to) => LegacyMigration.PlaceNewExe(from, to, ExeVersion, LogMigration),
                     exe =>
                     {
                         var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" };

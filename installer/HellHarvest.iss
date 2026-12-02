@@ -15,7 +15,7 @@
 #define AppExe "HellHarvest.exe"
 ; The ids up to 4.4.7 (docs/adr/007-rename-internal-ids.md): removed on upgrade and uninstall, still detected while running.
 #define LegacyExe "TwitchDropsSentinel.exe"
-#define AppUserModelID "Mortuis_V_Studio.HellHarvest"
+#define AppUserModelID "Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1"
 #define RepoUrl "https://github.com/MortuisVMain/Hell-Harvest"
 
 [Setup]
@@ -34,8 +34,14 @@ AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
 VersionInfoVersion={#AppVersion}.0
 PrivilegesRequired=lowest
+#ifdef TEST_BUILD
+; A check build whose /DIR got lost must never land in a real install (2026-12-02 it did: a scratch script dropped the switch).
+DefaultDirName={%TEMP}\hell-harvest-check-build
+UsePreviousAppDir=no
+#else
 DefaultDirName={localappdata}\Programs\Hell Harvest
 UsePreviousAppDir=yes
+#endif
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible

@@ -67,6 +67,13 @@ function Get-RunValues {
 }
 
 function Invoke-Setup([string]$Exe, [string[]]$ArgList, [string]$What) {
+    # every run stays in the scratch folder: a setup gets an explicit /DIR inside it, an uninstaller must live in it
+    $root = [IO.Path]::GetFullPath($Scratch).TrimEnd('\') + '\'
+    $isUninstaller = (Split-Path $Exe -Leaf) -like "unins*.exe"
+    $dirs = @($ArgList | Where-Object { $_ -like "/DIR=*" } | ForEach-Object { [IO.Path]::GetFullPath($_.Substring(5).Trim('"')) })
+    $inside = if ($isUninstaller) { [IO.Path]::GetFullPath($Exe).StartsWith($root, [StringComparison]::OrdinalIgnoreCase) }
+              else { ($dirs.Count -eq 1) -and $dirs[0].StartsWith($root, [StringComparison]::OrdinalIgnoreCase) }
+    if (-not $inside) { throw "refusing to run $What outside the scratch folder $root (exe $Exe, /DIR $($dirs -join ', '))" }
     # CreateProcess without the shell: Start-Process (ShellExecute) would stop at the "Open File - Security Warning"
     # dialog for a setup that carries Mark-of-the-Web, and nobody is there to click it.
     $psi = New-Object Diagnostics.ProcessStartInfo

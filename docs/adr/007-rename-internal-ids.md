@@ -16,7 +16,6 @@ Rename what the user sees and keep what stores their data.
 | csproj / Inno script | `desktop/TwitchDropsSentinel.csproj`, `installer/TwitchDropsSentinel.iss` | `desktop/HellHarvest.csproj`, `installer/HellHarvest.iss` | file names only; `RootNamespace` stays `TwitchDropsSentinel` so resource names and the C# namespace do not move |
 | Single-instance mutex | `Global\TwitchDropsSentinel_v3_Mutex` | `Global\HellHarvest_Mutex` | a new build holds **both**, so old builds still see it; setup's `AppMutex` lists both |
 | HKCU Run value | `TwitchDropsSentinel` | `HellHarvest` | Task Manager's Startup tab and other tools show it; its `StartupApproved\Run` state (enabled or disabled by the user) moves with it |
-| AUMID | `Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1` | `Mortuis_V_Studio.HellHarvest` | taskbar identity; setup's shortcuts now carry the same AUMID so a pin groups with the window |
 | Giveaways task | `FreeGamesClaimerStudio-<hash>` (3.7.0: `FreeGamesClaimerStudio`) | `HellHarvestGiveaways-<hash>` | shown in Task Scheduler; same hash of the install folder |
 
 Kept, deliberately:
@@ -24,6 +23,7 @@ Kept, deliberately:
 - **Inno `AppId` `{18419608-...}`**: a new AppId makes setup treat the build as another app: a second uninstall entry, a second Start-menu item, the old uninstaller left behind. The id is invisible to the user.
 - **`app.sentinel` origin**: WebView2 keys localStorage, cookies and IndexedDB by origin; a new host would sign the user out of Twitch and the giveaway stores and reset UI state. The local API's origin check (`core/local_access.py`) and token script follow the same origin.
 - **`%LOCALAPPDATA%\TwitchDropsSentinel\WebView2Data` and `\WebView2Login`**: moving a WebView2 profile is a directory move that fails while any `msedgewebview2.exe` of it lives, and a failed or half move loses the same sign-ins. Invisible to the user.
+- **AUMID `Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1`**: a taskbar pin stores the AUMID of the window it was pinned from; a new AUMID would show the running window as a second taskbar button next to every existing pin. Setup's shortcuts now carry this same AUMID, so a pin made from them groups with the window too. Invisible to the user.
 - **`WM_SENTINEL_SHOW_V3_0` / `WM_SENTINEL_HEALTH_V4_2` window messages**: an old copy wakes a new one (and the reverse) through them.
 - Logger names, User-Agent strings and the `TwitchDropsSentinel` C# namespace: not user-facing, and other sessions edit those files.
 
@@ -31,7 +31,7 @@ Kept, deliberately:
 
 Every step is idempotent and only touches entries that point into the app's own folder; entries of another copy are left to `startup_copies`.
 
-**Which names a folder uses.** An uninstaller only removes the names its own setup knew, and a patch zip cannot replace `unins000.exe`/`unins000.dat`. So the exe, Run value and task are renamed only where the uninstaller knows the new names: the new setup writes `uninstall-ids.txt` next to its uninstaller (and removes it on uninstall). A folder with `unins*.exe` but no marker (a setup install updated only by patch zips) keeps `TwitchDropsSentinel.exe`, the `TwitchDropsSentinel` Run value and `FreeGamesClaimerStudio-<hash>` until a new setup runs; an unreadable folder counts as such. Folders without an uninstaller (portable ZIP, dev checkout) and folders with the marker use the new names. The mutexes and the AUMID are runtime-only and change everywhere. One rule in `desktop/AppIds.cs` (`AppIds.KeepsLegacyIds`) and `core/app_ids.py` (`keeps_legacy_ids`).
+**Which names a folder uses.** An uninstaller only removes the names its own setup knew, and a patch zip cannot replace `unins000.exe`/`unins000.dat`. So the exe, Run value and task are renamed only where the uninstaller knows the new names: the new setup writes `uninstall-ids.txt` next to its uninstaller (and removes it on uninstall). A folder with `unins*.exe` but no marker (a setup install updated only by patch zips) keeps `TwitchDropsSentinel.exe`, the `TwitchDropsSentinel` Run value and `FreeGamesClaimerStudio-<hash>` until a new setup runs; an unreadable folder counts as such. Folders without an uninstaller (portable ZIP, dev checkout) and folders with the marker use the new names. The mutexes are runtime-only and change everywhere. One rule in `desktop/AppIds.cs` (`AppIds.KeepsLegacyIds`) and `core/app_ids.py` (`keeps_legacy_ids`).
 
 - **Setup exe (upgrade over 4.4.x)**: `AppMutex` stops for an old or new running copy. `[InstallDelete]` removes `TwitchDropsSentinel.exe`, `.exe.old` and `.update`; `[Icons]` rewrites the Start-menu and desktop shortcuts to `HellHarvest.exe`. At `ssPostInstall` setup moves the Run value (command re-pointed to `HellHarvest.exe`, arguments kept) and its StartupApproved state. The scheduled task needs nothing at install time: it runs `conhost.exe node runner.js`, not the exe.
 - **Patch zip (in-app updater of 4.4.x)**: the zip keeps carrying the exe as `TwitchDropsSentinel.update`, the only name old updaters swap in. The old shell restarts `TwitchDropsSentinel.exe`, which is now the new build. In a setup install with the old uninstaller it simply keeps running under the old names (see above). Elsewhere it sees it runs under the old name, copies itself to `HellHarvest.exe`, starts that with the same arguments (the `--restarted` handoff included) and exits before taking the mutex. `HellHarvest.exe` then, after holding both mutexes, moves the Run value, re-points `.lnk` files that target the old exe in this folder (Start menu, desktop, taskbar pins, Startup folder) and deletes `TwitchDropsSentinel.exe` and `.exe.old` once the old process is gone. If the copy fails, the build keeps running under the old name and tries again at the next start.
@@ -53,6 +53,7 @@ Every step is idempotent and only touches entries that point into the app's own 
 
 ## Consequences
 
+- Setup installs that are updated only in the app (patch zips) keep `TwitchDropsSentinel.exe`, the `TwitchDropsSentinel` autostart value and the `FreeGamesClaimerStudio-<hash>` task until the user runs a setup of this or a later version; only the mutex changes for them.
 - Hand-made shortcuts outside the four scanned folders stop working once the old exe is deleted.
 - New builds must keep holding `Global\TwitchDropsSentinel_v3_Mutex` and keep the legacy `.update` swap while any 4.4.x install may exist.
 - The first start after a patch update briefly starts two processes (the old-name exe hands over and exits).

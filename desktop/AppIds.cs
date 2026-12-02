@@ -16,7 +16,8 @@ namespace TwitchDropsSentinel
         public const string LegacyMutexName = @"Global\TwitchDropsSentinel_v3_Mutex";
         public const string RunValue = "HellHarvest";
         public const string LegacyRunValue = "TwitchDropsSentinel";
-        public const string Aumid = "Mortuis_V_Studio.HellHarvest";
+        // kept: a taskbar pin carries the AUMID of the window it was pinned from, a new one would split the pin from the window
+        public const string Aumid = "Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1";
 
         public static bool IsExeName(string path) =>
             ExeNames.Any(n => Path.GetFileName(path).Equals(n, StringComparison.OrdinalIgnoreCase));
@@ -244,6 +245,44 @@ namespace TwitchDropsSentinel
             }
             log("Handed over to " + target);
             return true;
+        }
+
+        /// <summary>
+        /// Puts the running old-name exe in place as HellHarvest.exe. An existing one is kept when it is a complete build of the same
+        /// or a newer version (updates go into it, a stale old-name exe must not downgrade it); a missing, older or damaged one is
+        /// replaced. The copy goes to a temporary name first and is moved in whole, so power loss or a second copy doing the same
+        /// at the same moment never leaves a half-written exe. versionOf is null for a file that is not a readable build.
+        /// </summary>
+        public static bool PlaceNewExe(string source, string target, Func<string, Version?> versionOf, Action<string> log)
+        {
+            Version? mine = versionOf(source);
+            if (File.Exists(target))
+            {
+                Version? theirs = versionOf(target);
+                bool complete = theirs != null && (theirs > mine || (theirs == mine && new FileInfo(target).Length == new FileInfo(source).Length));
+                if (mine == null || complete) return true;
+                log($"{AppIds.ExeName} ({theirs?.ToString() ?? "unreadable"}, {new FileInfo(target).Length} bytes) is replaced by this build ({mine})");
+            }
+            string temp = target + "." + Environment.ProcessId + ".tmp";
+            try
+            {
+                File.Copy(source, temp, overwrite: true);
+                File.Move(temp, target, overwrite: true);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // another copy may have moved its own in first (or the target runs): a complete one there is just as good
+                Version? now = File.Exists(target) ? versionOf(target) : null;
+                bool usable = now != null && now >= mine && new FileInfo(target).Length == new FileInfo(source).Length;
+                log((usable ? "Using the " : "Could not place ") + AppIds.ExeName + ": " + ex.Message);
+                return usable;
+            }
+            finally
+            {
+                try { File.Delete(temp); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { log("Could not delete " + temp + ": " + ex.Message); }
+            }
         }
 
         /// <summary>The leftovers of the old exe; tried until they are gone or the time is up (the old process may still be exiting).</summary>
