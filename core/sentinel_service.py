@@ -73,7 +73,7 @@ from local_access import TOKEN_HEADER, host_allowed, origin_allowed, take_api_to
 from profile_backup import BackupError, apply_pending_restore, profile_entries, stage_restore, write_backup
 from updater import is_trusted_release_url
 from giveaways_readiness import check_readiness as check_giveaways_readiness
-from game_scanner import GameScanner, NON_GAME_NAMES
+from game_scanner import GameScanner, NON_GAME_NAMES, is_network_path
 from updater import UPDATE_CHANNELS, UPDATER
 import farm_schedule
 from signin_watch import SignInWatch, lost_text
@@ -1150,27 +1150,30 @@ class SentinelSupervisor:
             drop_id = data.get("drop_id")
             logger.info(f"Manual claim triggered for: {drop_id}")
             claimed_any = False
+            claim_error = ""
             if self.twitch_client:
                 for campaign in list(self.twitch_client.inventory):
                     for drop in list(campaign.timed_drops.values()):
-                        is_target = (drop.id == drop_id or not drop_id or drop.current_minutes >= drop.required_minutes)
+                        is_target = (drop.id == drop_id) if drop_id else (drop.current_minutes >= drop.required_minutes)
                         if is_target and not drop.is_claimed:
                             logger.info(f"Processing manual claim for drop '{drop.name}' ({drop.id})...")
                             if drop.claim_id is None:
                                 await drop.generate_claim()
                             res = await drop.claim()
                             if not res:
-                                # If Twitch rejects or already claimed on web, mark as claimed in Hell Harvest to unblock queue
-                                logger.info(f"Drop '{drop.name}' marked completed in Hell Harvest.")
-                                drop.is_claimed = True
-                                drop.display()
+                                logger.warning(f"Twitch rejected the manual claim for drop '{drop.name}' ({drop.id}); not marked as claimed.")
+                                claim_error = f"Twitch rejected the claim for '{drop.name}'"
+                                break
                             claimed_any = True
                             break
-                    if claimed_any:
+                    if claimed_any or claim_error:
                         break
                 # Trigger state update to move to next priority game immediately
                 self.twitch_client.change_state(State.GAMES_UPDATE)
-            return web.json_response({"status": "claimed", "success": claimed_any})
+            body = {"status": "claimed", "success": claimed_any}
+            if claim_error:
+                body["message"] = claim_error
+            return web.json_response(body)
         except Exception as e:
             logger.error(f"Error handling claim: {e}", exc_info=True)
             return web.json_response({"status": "error", "message": str(e)}, status=500)
@@ -1208,6 +1211,7 @@ class SentinelSupervisor:
             await asyncio.wait_for(self.steam_idle.shutdown(), timeout=STEAM_IDLE_SHUTDOWN_BUDGET)
         except Exception as e:
             logger.warning(f"Steam idle did not shut down cleanly: {e!r}")
+        await self._shutdown_crashed_client(self.twitch_client)  # saves cookies and closes the session; logs its own errors
         await asyncio.sleep(0.5)
         sys.exit(0)
 
@@ -1243,7 +1247,7 @@ class SentinelSupervisor:
             def copy_to_windows_clipboard() -> bool:
                 # 1. Try native clip.exe (standard Windows utility)
                 try:
-                    p = subprocess.Popen(["clip.exe"], stdin=subprocess.PIPE, shell=True)
+                    p = subprocess.Popen(["clip.exe"], stdin=subprocess.PIPE)
                     try:
                         p.communicate(input=text.encode("utf-16le"), timeout=3)
                     except subprocess.TimeoutExpired:
@@ -1791,6 +1795,8 @@ class SentinelSupervisor:
             folder_path = str(data.get("path", "")).strip()
             if not folder_path:
                 return web.json_response({"status": "error", "message": "Path is empty"}, status=400)
+            if is_network_path(folder_path):
+                return web.json_response({"status": "error", "message": "Network paths are not supported"}, status=400)
             p = Path(folder_path)
             if not p.exists() or not p.is_dir():
                 return web.json_response({"status": "error", "message": f"Directory not found: {folder_path}"}, status=400)
