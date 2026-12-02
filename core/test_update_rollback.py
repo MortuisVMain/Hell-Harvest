@@ -18,7 +18,7 @@ class Rollback(unittest.TestCase):
         (self.root / "core").mkdir()
         (self.root / "core" / "version.py").write_text('__version__ = "3.8.0"\n', encoding="utf-8")
         (self.root / "core" / "twitch.py").write_text("old engine", encoding="utf-8")
-        (self.root / "TwitchDropsSentinel.exe").write_bytes(b"old exe")
+        (self.root / "HellHarvest.exe").write_bytes(b"old exe")
         self.rb = self.root / "data" / "rollback"
         self.skip = self.root / "data" / "update_skip.json"
 
@@ -52,16 +52,16 @@ class Rollback(unittest.TestCase):
 
     def test_the_running_exe_is_renamed_not_overwritten(self):
         rec = RollbackRecorder(self.root, self.rb)
-        update_file = self.root / "TwitchDropsSentinel.update"
+        update_file = self.root / "HellHarvest.update"
         rec.before_write(update_file)  # the new exe arrives as .update and is swapped in
         update_file.write_bytes(b"new exe")
-        (self.root / "TwitchDropsSentinel.exe").write_bytes(b"new exe")
+        (self.root / "HellHarvest.exe").write_bytes(b"new exe")
         rec.finish("3.8.0", "3.9.0")
-        self.assertIn("TwitchDropsSentinel.exe", rec.saved)
+        self.assertIn("HellHarvest.exe", rec.saved)
         ok, _ = apply_rollback(self.root, self.rb, self.skip)
         self.assertTrue(ok)
-        self.assertEqual((self.root / "TwitchDropsSentinel.exe").read_bytes(), b"old exe")
-        self.assertEqual((self.root / "TwitchDropsSentinel.exe.old").read_bytes(), b"new exe")
+        self.assertEqual((self.root / "HellHarvest.exe").read_bytes(), b"old exe")
+        self.assertEqual((self.root / "HellHarvest.exe.old").read_bytes(), b"new exe")
 
     def test_an_unfinished_update_offers_no_rollback(self):
         rec = RollbackRecorder(self.root, self.rb)

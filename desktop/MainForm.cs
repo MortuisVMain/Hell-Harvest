@@ -1876,10 +1876,11 @@ namespace TwitchDropsSentinel
 
                 if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
 
-                        string targetExe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TwitchDropsSentinel.exe");
+                        // the exe an update swapped in; a copy still under the old name hands itself over to HellHarvest.exe when it starts
+                        string targetExe = AppIds.ExeNames.Select(n => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, n)).FirstOrDefault(File.Exists) ?? "";
                         Process.Start(new ProcessStartInfo
                         {
-                            FileName = File.Exists(targetExe) ? targetExe : Application.ExecutablePath,
+                            FileName = targetExe.Length > 0 ? targetExe : Application.ExecutablePath,
                             Arguments = RestartHandoff.RestartArguments(),
                             UseShellExecute = true,
                             WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory

@@ -64,6 +64,9 @@ class Validation(Base):
         exe_only = self.root / "ExeOnly"
         write(exe_only / "TwitchDropsSentinel.exe", "MZ")
         self.assertTrue(ci.is_sentinel_copy(exe_only))
+        new_exe_only = self.root / "NewExeOnly"
+        write(new_exe_only / "HellHarvest.exe", "MZ")
+        self.assertTrue(ci.is_sentinel_copy(new_exe_only))
         self.assertFalse(ci.is_sentinel_copy(self.root / "Random"))
         self.assertFalse(ci.is_sentinel_copy(self.root))
 

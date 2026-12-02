@@ -1,6 +1,6 @@
 # Releasing
 
-1. Bump the version in the same files as the previous `chore(release)` commit (`core/version.py`, `desktop/TwitchDropsSentinel.csproj`, `package.json`, `package-lock.json`, `giveaways_engine/package.json`, `src/App.tsx`, `test_sentinel_suite.py`, `tools/ui_fixture.js`).
+1. Bump the version in the same files as the previous `chore(release)` commit (`core/version.py`, `desktop/HellHarvest.csproj`, `package.json`, `package-lock.json`, `giveaways_engine/package.json`, `src/App.tsx`, `test_sentinel_suite.py`, `tools/ui_fixture.js`).
 2. `npm run build`, `python test_sentinel_suite.py` (exit 0), `dotnet publish -c Release -o publish` in `desktop/`, then `python tools/create_clean_release.py`.
    Also publish the Steam idle helper before packaging: `dotnet publish tools/steam_idle_probe/SteamIdleProbe.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o tools/steam_idle_probe/publish` (compression takes the helper from about 70 MB to about 36 MB; its start is about 45 ms slower). `create_clean_release.py` copies that folder to `steam_idle/` in the full release and the hot-patch ZIP, and stops with an error when `SteamIdleProbe.exe` is missing. Before publishing, run the helper checks: `dotnet build tools/steam_idle_probe/SteamIdleProbe.csproj -c Release`, then `dotnet run -c Release --project SteamIdleProbe.Checks.csproj` in `tools/steam_idle_probe/checks` (exit 0).
 3. Add the release to `CHANGELOG.md` (English, one to three lines).
@@ -28,7 +28,7 @@ README screenshots come from the UI harness with demo data: `node tools/build_ui
 
 ## Installer
 
-`create_clean_release.py` also compiles `installer/TwitchDropsSentinel.iss` (Inno Setup 6.3 or newer) into `Hell_Harvest_Setup_v<version>.exe` in the workspace root and lists it in `SHA256SUMS.txt`. It finds `ISCC.exe` through the `ISCC` environment variable or the standard Inno Setup 6 folders; without Inno it prints a notice and builds only the ZIPs. CI makes sure Inno is present (`choco install innosetup` when missing) and uploads the setup exe next to the ZIPs.
+`create_clean_release.py` also compiles `installer/HellHarvest.iss` (Inno Setup 6.3 or newer) into `Hell_Harvest_Setup_v<version>.exe` in the workspace root and lists it in `SHA256SUMS.txt`. It finds `ISCC.exe` through the `ISCC` environment variable or the standard Inno Setup 6 folders; without Inno it prints a notice and builds only the ZIPs. CI makes sure Inno is present (`choco install innosetup` when missing) and uploads the setup exe next to the ZIPs.
 
 Rules for the script: never change `AppId` (it ties upgrades and uninstall together); per-user only; user data (`config.json`, `Trophies.md`, `data\`, `giveaways_engine\data\`, sign-ins) is never overwritten and is deleted on uninstall only when the user answers yes (silent: `/KEEPDATA=1` keeps, `/KEEPDATA=0` deletes, default keeps). The launcher .bat is not installed. The app's own `TwitchDropsSentinel` autostart value and its giveaways scheduler task are removed on uninstall only when they point into the install folder.
 

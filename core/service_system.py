@@ -15,6 +15,7 @@ from pathlib import Path
 import psutil
 
 from campaigns_fetcher import CAMPAIGNS_FETCHER
+from app_ids import LEGACY_RUN_VALUE, RUN_VALUE, exe_path, run_value
 from console_text import localize
 from gui_headless import STATE_BRIDGE
 from translate import _
@@ -40,38 +41,85 @@ def set_sleep_guard(enable: bool):
         except Exception as e:
             logger.debug("SetThreadExecutionState failed: %s", e)
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+STARTUP_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+AUTOSTART_VALUE = RUN_VALUE
+LEGACY_AUTOSTART_VALUE = LEGACY_RUN_VALUE  # builds before the rename to Hell Harvest
+
+
 def get_autostart_status() -> tuple[bool, str]:
     if sys.platform != "win32":
         return False, ""
     try:
         import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as key:
-            val, _ = winreg.QueryValueEx(key, "TwitchDropsSentinel")
-            return True, str(val)
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as key:
+            for name in (AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE):
+                try:
+                    val, _ = winreg.QueryValueEx(key, name)
+                    return True, str(val)
+                except FileNotFoundError:
+                    continue
+        return False, ""
     except FileNotFoundError:
         return False, ""
     except Exception:
         return False, ""
+
+
+def _points_into(command: str, directory: Path) -> bool:
+    """True when the command line of a Run value starts a program inside `directory`."""
+    prefix = str(directory).casefold().replace("/", "\\").rstrip("\\") + "\\"
+    return prefix in command.casefold().replace("/", "\\")
+
+
+def _delete_value(winreg, root, subkey: str, name: str) -> None:
+    try:
+        with winreg.OpenKey(root, subkey, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, name)
+    except FileNotFoundError as e:
+        logger.debug("Registry value %s: %s not present on delete: %s", subkey, name, e)
+
+
+def apply_autostart(winreg, enabled: bool, command: str, project_dir: Path = PROJECT_DIR) -> None:
+    """Writes or removes the Run values. Enabling writes the value this folder uses (the new name, or the legacy one
+    while its old uninstaller is the only one that knows the names); under the new name it drops the legacy value when
+    it points into project_dir (a value of another copy is left alone). Disabling drops this folder's value under
+    either name."""
+    root = winreg.HKEY_CURRENT_USER
+    if enabled:
+        name = run_value(project_dir)
+        with winreg.OpenKey(root, RUN_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as key:
+            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, command)
+            if name == LEGACY_AUTOSTART_VALUE:
+                return
+            try:
+                legacy, _ = winreg.QueryValueEx(key, LEGACY_AUTOSTART_VALUE)
+            except FileNotFoundError:
+                return
+        if _points_into(str(legacy), project_dir):
+            _delete_value(winreg, root, RUN_KEY, LEGACY_AUTOSTART_VALUE)
+            _delete_value(winreg, root, STARTUP_APPROVED_KEY, LEGACY_AUTOSTART_VALUE)
+        return
+    own = run_value(project_dir)
+    for name in (AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE):
+        if name != own:  # the other name counts only when it starts this folder: a value of another copy stays
+            try:
+                with winreg.OpenKey(root, RUN_KEY, 0, winreg.KEY_QUERY_VALUE) as key:
+                    other, _ = winreg.QueryValueEx(key, name)
+            except FileNotFoundError:
+                continue
+            if not _points_into(str(other), project_dir):
+                continue
+        _delete_value(winreg, root, RUN_KEY, name)
+        _delete_value(winreg, root, STARTUP_APPROVED_KEY, name)
+
 
 def set_autostart_status(enabled: bool) -> bool:
     if sys.platform != "win32":
         return False
     try:
         import winreg
-        exe_path = PROJECT_DIR / "TwitchDropsSentinel.exe"
-        if not exe_path.exists():
-            candidate = PROJECT_DIR / "desktop" / "publish" / "TwitchDropsSentinel.exe"
-            if candidate.exists():
-                exe_path = candidate
-        cmd = f'"{exe_path.resolve()}" --minimized'
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_ALL_ACCESS) as key:
-            if enabled:
-                winreg.SetValueEx(key, "TwitchDropsSentinel", 0, winreg.REG_SZ, cmd)
-            else:
-                try:
-                    winreg.DeleteValue(key, "TwitchDropsSentinel")
-                except FileNotFoundError as e:
-                    logger.debug("Autostart registry key not present on delete: %s", e)
+        apply_autostart(winreg, enabled, f'"{exe_path(PROJECT_DIR, publish_fallback=True).resolve()}" --minimized')
         return True
     except Exception:
         return False

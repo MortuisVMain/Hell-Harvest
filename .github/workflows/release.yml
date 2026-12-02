@@ -64,8 +64,8 @@ jobs:
 
       - name: Build C# Standalone Host
         run: |
-          dotnet publish desktop/TwitchDropsSentinel.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish_exe
-          Copy-Item -Path publish_exe/TwitchDropsSentinel.exe -Destination TwitchDropsSentinel.exe -Force
+          dotnet publish desktop/HellHarvest.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish_exe
+          Copy-Item -Path publish_exe/HellHarvest.exe -Destination HellHarvest.exe -Force
 
       - name: Build Steam idle helper
         run: |

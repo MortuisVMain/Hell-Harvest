@@ -31,7 +31,7 @@ namespace TwitchDropsSentinel
         private static readonly IntPtr HWND_BROADCAST = new IntPtr(0xffff);
         public static uint WM_SENTINEL_SHOW;
         public static uint WM_SENTINEL_HEALTH;
-        private static Mutex? _singleInstanceMutex;
+        private static InstanceMutexes? _instance;
 
         private static void LogCrash(string tag, Exception ex)
         {
@@ -61,7 +61,7 @@ namespace TwitchDropsSentinel
                 string ownDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
                 string ownVersion = StartConflict.ReadVersion(ownDir) ?? typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0";
                 var running = new List<RunningCopy>();
-                foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(StartConflict.ExeName)))
+                foreach (var process in AppIds.ExeNames.SelectMany(n => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n))))
                 {
                     try
                     {
@@ -80,7 +80,7 @@ namespace TwitchDropsSentinel
                 return StartConflict.Resolve(ownDir, ownVersion, Environment.ProcessId, running, StartConflict.ReadVersion,
                     copies => AskReplace(StartConflict.DialogText(copies, russian)),
                     copy => StartConflict.CloseVerified(copy, new ProcessHandle(handles[copy.Pid]), StartConflict.CloseGrace, LogStartConflict),
-                    () => _singleInstanceMutex != null && StartConflict.AcquireAfter(_singleInstanceMutex, StartConflict.MutexWait))
+                    () => _instance != null && _instance.TryAcquireAll(StartConflict.MutexWait))
                     == StartConflictOutcome.StartThisCopy;
             }
             catch (Exception ex)
@@ -143,12 +143,59 @@ namespace TwitchDropsSentinel
             catch (Exception ex) when (ex is System.Security.SecurityException || ex is UnauthorizedAccessException || ex is IOException) { LogCrash("ToastScheme", ex); }
         }
 
+        private static void LogMigration(string message)
+        {
+            try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "crash.log"), $"[{DateTime.UtcNow:O}] [Rename] {message}\n"); }
+            catch { }
+        }
+
+        /// <summary>True when this process runs as TwitchDropsSentinel.exe and HellHarvest.exe was started in its place (docs/adr/007-rename-internal-ids.md).</summary>
+        private static bool HandOffFromLegacyExe(string[] args)
+        {
+            try
+            {
+                return LegacyMigration.HandOff(Environment.ProcessPath ?? "",
+                    (from, to) =>
+                    {
+                        // never over an existing HellHarvest.exe: a stale old-name exe must not downgrade the one updates go into
+                        try { if (!File.Exists(to)) File.Copy(from, to); return true; }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { LogMigration("copy failed: " + ex.Message); return false; }
+                    },
+                    exe =>
+                    {
+                        var start = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) ?? "" };
+                        foreach (string arg in args) start.ArgumentList.Add(arg);
+                        try { using var _ = Process.Start(start); return true; }
+                        catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException) { LogMigration("start failed: " + ex.Message); return false; }
+                    },
+                    LogMigration);
+            }
+            catch (Exception ex)
+            {
+                LogCrash("Rename", ex);
+                return false;
+            }
+        }
+
+        /// <summary>Running as HellHarvest.exe: autostart, shortcuts and the old exe of this folder are moved over in the background.</summary>
+        private static void StartLegacyCleanup()
+        {
+            string? exe = Environment.ProcessPath;
+            if (exe == null || !Path.GetFileName(exe).Equals(AppIds.ExeName, StringComparison.OrdinalIgnoreCase)) return;
+            string dir = Path.GetDirectoryName(exe) ?? "";
+            Task.Run(() =>
+            {
+                try { LegacyMigration.Run(dir, new CurrentUserRunStore(), new UserShortcutStore(), TimeSpan.FromSeconds(30), LogMigration); }
+                catch (Exception ex) { LogCrash("Rename", ex); }
+            });
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
             try
             {
-                SetCurrentProcessExplicitAppUserModelID("Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1");
+                SetCurrentProcessExplicitAppUserModelID(AppIds.Aumid);
             }
             catch { }
 
@@ -156,10 +203,15 @@ namespace TwitchDropsSentinel
             WM_SENTINEL_HEALTH = RegisterWindowMessage("WM_SENTINEL_HEALTH_V4_2");
             bool openHealth = HealthLaunch.FindHealthArg(args) != null; // a click on the service toast starts this exe with hellharvest://health
 
+            // started as TwitchDropsSentinel.exe (the 4.4.x updater restarts that name): hand over to HellHarvest.exe before any mutex is taken
+            if (HandOffFromLegacyExe(args)) return;
+
             bool isNewInstance = false;
             try
             {
-                _singleInstanceMutex = new Mutex(true, @"Global\TwitchDropsSentinel_v3_Mutex", out isNewInstance);
+                // the new name and the 4.4.x one: an old copy started later still finds this one running
+                _instance = new InstanceMutexes(AppIds.MutexName, AppIds.LegacyMutexName);
+                isNewInstance = _instance.OwnsAll;
             }
             catch
             {
@@ -177,10 +229,10 @@ namespace TwitchDropsSentinel
                 return;
             }
 
-            if (RestartHandoff.ShouldWaitForMutex(isNewInstance, args) && _singleInstanceMutex != null)
+            if (RestartHandoff.ShouldWaitForMutex(isNewInstance, args) && _instance != null)
             {
                 // Started by the restart of the previous window, which still holds the mutex until its process is gone.
-                isNewInstance = RestartHandoff.TryAcquire(_singleInstanceMutex, RestartHandoff.MutexWaitMs);
+                isNewInstance = _instance.TryAcquireAll(TimeSpan.FromMilliseconds(RestartHandoff.MutexWaitMs));
                 if (!isNewInstance) LogCrash("RestartHandoff", new TimeoutException("the previous window still holds the single-instance mutex after " + RestartHandoff.MutexWaitMs + " ms"));
             }
 
@@ -216,6 +268,7 @@ namespace TwitchDropsSentinel
             {
                 bool startMinimized = args != null && args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
                 RegisterToastScheme();
+                StartLegacyCleanup();
                 Application.Run(new MainForm(startMinimized && !openHealth, openHealth));
             }
             catch (Exception ex)
@@ -229,11 +282,7 @@ namespace TwitchDropsSentinel
             }
             finally
             {
-                if (_singleInstanceMutex != null)
-                {
-                    try { _singleInstanceMutex.ReleaseMutex(); } catch { }
-                    _singleInstanceMutex.Dispose();
-                }
+                _instance?.Dispose();
             }
         }
     }

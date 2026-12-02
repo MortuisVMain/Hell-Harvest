@@ -51,7 +51,7 @@ export const GIVEAWAYS: Record<string, string> = {
   'Поиск тайтла...': 'Search a title...',
   'Fab (магазин Unreal Engine 5)': 'Fab (Unreal Engine 5 store)',
   'Открыть страницу тайтла в магазине': 'Open the title page in the store',
-  'Планировщик задач Windows: FreeGamesClaimerStudio': 'Windows Task Scheduler: FreeGamesClaimerStudio',
+  'Планировщик задач Windows: HellHarvestGiveaways': 'Windows Task Scheduler: HellHarvestGiveaways',
   'Скопировать все логи терминала в буфер обмена': 'Copy all terminal logs to the clipboard',
   'Скопировано!': 'Copied!',
   'Копировать логи': 'Copy logs',

@@ -257,6 +257,10 @@ def test_updates_half_applied_marker_warns(tmp_path):
     assert one(run(health.check_updates_pending(ctx)))["status"] == "ok"
     (tmp_path / "TwitchDropsSentinel.update").write_bytes(b"x")
     assert one(run(health.check_updates_pending(ctx)))["status"] == "warn"
+    (tmp_path / "TwitchDropsSentinel.update").unlink()
+    (tmp_path / "HellHarvest.update").write_bytes(b"x")
+    row_new = one(run(health.check_updates_pending(ctx)))
+    assert row_new["status"] == "warn" and "HellHarvest.update" in row_new["detail"]
 
 
 # ---- settings ----
@@ -306,7 +310,7 @@ def test_autostart_off_current_copy_and_other_copy(tmp_path, monkeypatch):
     ctx = make_ctx(tmp_path)
     monkeypatch.setattr(health, "read_autostart", lambda: (False, ""))
     assert one(run(health.check_autostart(ctx)))["status"] == "ok"
-    mine = f'"{tmp_path / "TwitchDropsSentinel.exe"}" --minimized'
+    mine = f'"{tmp_path / "HellHarvest.exe"}" --minimized'
     monkeypatch.setattr(health, "read_autostart", lambda: (True, mine))
     assert one(run(health.check_autostart(ctx)))["status"] == "ok"
     other = '"C:\\Elsewhere\\Old Copy\\TwitchDropsSentinel.exe" --minimized'
@@ -855,7 +859,7 @@ def test_autostart_of_another_copy_offers_the_repair_and_names_this_copys_path(t
     monkeypatch.setattr(health, "read_autostart", lambda: (True, '"C:\\Elsewhere\\Old Copy\\TwitchDropsSentinel.exe" --minimized'))
     row = one(run(health.check_autostart(make_ctx(tmp_path))))
     assert row["fix"]["id"] == "autostart_repair" and "confirm" not in row["fix"]
-    assert "TwitchDropsSentinel.exe" in row["fix"]["label"] and "Old Copy" not in row["fix"]["label"]
+    assert "HellHarvest.exe" in row["fix"]["label"] and "Old Copy" not in row["fix"]["label"]
     monkeypatch.setattr(health, "read_autostart", lambda: (False, ""))
     assert "fix" not in one(run(health.check_autostart(make_ctx(tmp_path))))
 

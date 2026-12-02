@@ -107,7 +107,7 @@ cd Twitch-Drops-Sentinel
 npm ci
 npm run build                      # интерфейс -> dist/
 pip install -r requirements.txt    # сервис на Python
-dotnet run --project desktop/TwitchDropsSentinel.csproj
+dotnet run --project desktop/HellHarvest.csproj
 ```
 
 Тесты: `python test_sentinel_suite.py`. CI прогоняет их на каждый push.

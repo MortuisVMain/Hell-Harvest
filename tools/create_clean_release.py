@@ -30,7 +30,7 @@ PATCH_OUTPUT = WORKSPACE / f"Hell_Harvest_Patch_v{__version__}.zip"
 PATCH_OUTPUT_ALT = WORKSPACE / f"Hell_Harvest_v{__version__}_Patch.zip"
 SHA256_OUTPUT = WORKSPACE / "SHA256SUMS.txt"
 LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
-INSTALLER_SCRIPT = WORKSPACE / "installer" / "TwitchDropsSentinel.iss"
+INSTALLER_SCRIPT = WORKSPACE / "installer" / "HellHarvest.iss"
 INSTALLER_OUTPUT = WORKSPACE / f"Hell_Harvest_Setup_v{__version__}.exe"
 ISCC_CANDIDATES = (
     r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
@@ -80,12 +80,12 @@ def create_release():
     RELEASE_DIR.mkdir(parents=True, exist_ok=True)
 
     # 1. Main Executable (Prefer fresh desktop/publish build)
-    exe_src = WORKSPACE / "desktop" / "publish" / "TwitchDropsSentinel.exe"
+    exe_src = WORKSPACE / "desktop" / "publish" / "HellHarvest.exe"
     if not exe_src.exists():
-        exe_src = WORKSPACE / "TwitchDropsSentinel.exe"
+        exe_src = WORKSPACE / "HellHarvest.exe"
     assert exe_src.exists(), f"Missing executable: {exe_src}"
     print(f"[*] Copying {exe_src.name} ({exe_src.stat().st_size / (1024*1024):.1f} MB)...")
-    shutil.copy2(exe_src, RELEASE_DIR / "TwitchDropsSentinel.exe")
+    shutil.copy2(exe_src, RELEASE_DIR / "HellHarvest.exe")
 
     # 1b. Steam idle helper (published single-file exe, compressed; no pdb, no checks project)
     helper_src = WORKSPACE / "tools" / "steam_idle_probe" / "publish"
@@ -218,14 +218,15 @@ def create_release():
     zip_mb = ZIP_OUTPUT.stat().st_size / (1024 * 1024)
     print(f"      [PASS] Full release package created successfully! Size: {zip_mb:.2f} MB")
 
-    # 12. Create Hot-Patch ZIP Archive (TwitchDropsSentinel.exe, core/ and dist/)
+    # 12. Create Hot-Patch ZIP Archive (the exe, core/ and dist/)
     print(f"[*] Compressing hot-patch archive: {PATCH_OUTPUT.name}...")
     if PATCH_OUTPUT.exists():
         PATCH_OUTPUT.unlink()
 
     with zipfile.ZipFile(PATCH_OUTPUT, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as pzf:
-        # Include TwitchDropsSentinel.update so older clients extract without [Errno 13] Permission denied
-        exe_file = RELEASE_DIR / "TwitchDropsSentinel.exe"
+        # The exe goes in as TwitchDropsSentinel.update: the only name 4.4.x updaters swap in (and a running exe cannot be
+        # overwritten). The new build hands itself over to HellHarvest.exe on its first start (docs/adr/007-rename-internal-ids.md).
+        exe_file = RELEASE_DIR / "HellHarvest.exe"
         if exe_file.exists():
             pzf.write(exe_file, "TwitchDropsSentinel.update")
         for license_file in LICENSE_FILES:

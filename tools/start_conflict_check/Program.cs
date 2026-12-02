@@ -72,6 +72,8 @@ try
     Check(asked.Count == 1 && asked[0] == "3.7.0@" + OldDir, "the dialog got the version and folder");
     Check(Run(new[] { Copy(5, OldDir) }, false) == StartConflictOutcome.WakeExisting && closed.Count == 0, "No: the old behaviour, nothing is closed");
     Check(Run(new[] { Copy(5, OldDir) }, true, mutexFree: false) == StartConflictOutcome.WakeExisting, "if the mutex never frees, this copy does not start");
+    Check(Run(new[] { Copy(5, OldDir, "HellHarvest.exe") }, true) == StartConflictOutcome.StartThisCopy && closed.SequenceEqual(new[] { 5 }), "an older copy under the new exe name is found too");
+    Check(Run(new[] { Copy(5, OldDir, "notepad.exe") }, true) == StartConflictOutcome.WakeExisting && asked.Count == 0, "another program is never a copy");
     Check(Run(new[] { new RunningCopy(5, Path.Combine(NewDir, "TwitchDropsSentinel.exe").ToUpperInvariant(), DateTime.Now) }, true) == StartConflictOutcome.WakeExisting && asked.Count == 0,
         "the same folder (any case) is the old behaviour, no question");
     Check(Run(new[] { Copy(100, OldDir) }, true) == StartConflictOutcome.WakeExisting && asked.Count == 0, "our own pid is skipped");

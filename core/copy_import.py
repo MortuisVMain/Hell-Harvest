@@ -42,7 +42,7 @@ class ImportRefused(ValueError):
 
 def is_sentinel_copy(path: Path) -> bool:
     path = Path(path)
-    return (path / "core" / "version.py").is_file() or (path / "TwitchDropsSentinel.exe").is_file()
+    return (path / "core" / "version.py").is_file() or (path / "HellHarvest.exe").is_file() or (path / "TwitchDropsSentinel.exe").is_file()
 
 
 def _is_link(path: Path) -> bool:

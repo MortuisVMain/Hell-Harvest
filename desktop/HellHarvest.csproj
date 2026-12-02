@@ -13,7 +13,9 @@
     <StartupObject>TwitchDropsSentinel.Program</StartupObject>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>TwitchDropsSentinel</AssemblyName>
+    <AssemblyName>HellHarvest</AssemblyName>
+    <!-- the namespace and embedded resource names stay TwitchDropsSentinel.* (docs/adr/007-rename-internal-ids.md) -->
+    <RootNamespace>TwitchDropsSentinel</RootNamespace>
     <AssemblyTitle>Hell Harvest</AssemblyTitle>
     <Product>Hell Harvest</Product>
     <Description>Hell Harvest by Mortuis_V_Studio</Description>

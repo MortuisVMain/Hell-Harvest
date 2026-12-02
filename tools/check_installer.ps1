@@ -22,8 +22,11 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
-$issPath = Join-Path $repo "installer\TwitchDropsSentinel.iss"
+$issPath = Join-Path $repo "installer\HellHarvest.iss"
 $script:failures = 0
+$script:checkRun = $false
+$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$approvedKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
 function Assert-That([bool]$Condition, [string]$Name) {
     if ($Condition) { Write-Host "[PASS] $Name" } else { Write-Host "[FAIL] $Name"; $script:failures++ }
@@ -50,10 +53,17 @@ function Get-ShortcutSnapshot {
     return ($found | Sort-Object)
 }
 
-function Get-RunValue {
-    $item = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
-    if ($item -and ($item.PSObject.Properties.Name -contains "TwitchDropsSentinel")) { return [string]$item.TwitchDropsSentinel }
-    return ""
+function Get-RunValue([string]$Name, [string]$Key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run") {
+    $item = Get-ItemProperty $Key -ErrorAction SilentlyContinue
+    if ($item -and ($item.PSObject.Properties.Name -contains $Name)) { return $item.$Name }
+    return $null
+}
+
+function Get-RunValues {
+    # both names of the user's own autostart and their Task Manager states, as one comparable string
+    $approved = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+    return (@("HellHarvest", "TwitchDropsSentinel") | ForEach-Object {
+        "$_=$(Get-RunValue $_)|$((Get-RunValue $_ $approved) -join ',')" }) -join ";"
 }
 
 function Invoke-Setup([string]$Exe, [string[]]$ArgList, [string]$What) {
@@ -186,7 +196,7 @@ function Remove-TestInstall([string]$Dir, [string]$Log) {
 $ownScratch = $false
 try {
     if (-not (Test-Path -LiteralPath $issPath)) { throw "No installer script to compile" }
-    Assert-That $true "installer script exists: installer\TwitchDropsSentinel.iss"
+    Assert-That $true "installer script exists: installer\HellHarvest.iss"
     Test-IssStatic (Get-Content -Raw -Encoding UTF8 $issPath)
     if ($StaticOnly) {
         if ($script:failures -gt 0) { Write-Host "RESULT: $($script:failures) check(s) FAILED"; exit 1 }
@@ -200,7 +210,7 @@ try {
         if (-not $newest) { throw "No staged release: run tools/create_clean_release.py first or pass -StageDir" }
         $StageDir = $newest.FullName
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $StageDir "TwitchDropsSentinel.exe"))) { throw "Not a staged release: $StageDir" }
+    if (-not (Test-Path -LiteralPath (Join-Path $StageDir "HellHarvest.exe"))) { throw "Not a staged release: $StageDir" }
     if (-not $Scratch) {
         $Scratch = Join-Path ([IO.Path]::GetTempPath()) ("sentinel-installer-check-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
     }
@@ -217,14 +227,16 @@ try {
     $logDir = Join-Path $Scratch "logs"
     New-Item -ItemType Directory -Force -Path $buildDir, $logDir | Out-Null
 
-    $appId = [regex]::Match((Get-Content -Raw -Encoding UTF8 $issPath), 'AppId=\{\{([0-9A-Fa-f\-]{36})\}').Groups[1].Value
-    Assert-That ($appId.Length -eq 36) "AppId GUID found in the script"
+    # the check build's own AppId (#ifdef TEST_BUILD), never the real one: a real install of the user is left alone
+    $appId = [regex]::Match((Get-Content -Raw -Encoding UTF8 $issPath), '#ifdef TEST_BUILD\r?\n(?:;[^\r\n]*\r?\n)*AppId=\{\{([0-9A-Fa-f\-]{36})\}').Groups[1].Value
+    Assert-That ($appId.Length -eq 36 -and $appId -ne "18419608-0A2A-4C0A-9B06-78DA6D8F921C") "the check build has an AppId of its own"
+    if ($appId.Length -ne 36 -or $appId -eq "18419608-0A2A-4C0A-9B06-78DA6D8F921C") { throw "refusing to run with the real AppId" }
     $uninstKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{$appId}_is1"
 
     # --- baseline: what must not change on the user's account ------------------
     Assert-That (-not (Test-Path $uninstKey)) "no uninstall entry before the test"
     $shortcutsBefore = @(Get-ShortcutSnapshot)
-    $runBefore = Get-RunValue
+    $runBefore = Get-RunValues
 
     # --- compile ----------------------------------------------------------------
     $setupName = "check_setup"
@@ -246,8 +258,8 @@ try {
 
     # --- fresh install -----------------------------------------------------------
     Invoke-Setup $setupExe ($silent + @("/DIR=`"$installA`"", "/LOG=`"$logDir\install1.log`"")) "fresh install"
-    $exe = Join-Path $installA "TwitchDropsSentinel.exe"
-    foreach ($rel in @("TwitchDropsSentinel.exe", "core\sentinel_service.py", "steam_idle\SteamIdleProbe.exe", "dist\index.html", "config.json", "assets\app.ico", "portable_runtime\python\python.exe")) {
+    $exe = Join-Path $installA "HellHarvest.exe"
+    foreach ($rel in @("HellHarvest.exe", "uninstall-ids.txt", "core\sentinel_service.py", "steam_idle\SteamIdleProbe.exe", "dist\index.html", "config.json", "assets\app.ico", "portable_runtime\python\python.exe")) {
         Assert-That (Test-Path -LiteralPath (Join-Path $installA $rel)) "installed: $rel"
     }
     Assert-That (-not (Get-ChildItem -LiteralPath $installA -Filter "*.bat" -File -ErrorAction SilentlyContinue)) "launcher .bat is not installed"
@@ -276,18 +288,44 @@ try {
     [IO.File]::WriteAllText((Join-Path $engineData "sessions.json"), "{`"marker`":`"$marker`"}", (New-Object Text.UTF8Encoding($false)))
     # leftovers of the built-in updater that would downgrade the app after an upgrade
     [IO.File]::WriteAllText((Join-Path $installA "TwitchDropsSentinel.update"), "stale", (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText((Join-Path $installA "HellHarvest.update"), "stale", (New-Object Text.UTF8Encoding($false)))
+    # the state a 4.4.x install leaves (docs/adr/007-rename-internal-ids.md): old exe, old autostart value disabled in Task Manager, no marker
+    $legacyExe = Join-Path $installA "TwitchDropsSentinel.exe"
+    [IO.File]::WriteAllText($legacyExe, "old exe", (New-Object Text.UTF8Encoding($false)))
+    Remove-Item -LiteralPath (Join-Path $installA "uninstall-ids.txt") -Force
+    $script:checkRun = -not (@("HellHarvest", "TwitchDropsSentinel") | Where-Object { ((Get-RunValue $_ $runKey) -ne $null) -or ((Get-RunValue $_ $approvedKey) -ne $null) })
+    if ($script:checkRun) {
+        Set-ItemProperty -Path $runKey -Name "TwitchDropsSentinel" -Value "`"$legacyExe`" --minimized"
+        if (-not (Test-Path $approvedKey)) { New-Item -Path $approvedKey -Force | Out-Null }
+        Set-ItemProperty -Path $approvedKey -Name "TwitchDropsSentinel" -Type Binary -Value ([byte[]](3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8))
+    } else {
+        Write-Host "[INFO] this account has an autostart value of its own: the autostart move sub-checks are skipped, the value is never touched"
+    }
 
     Invoke-Setup $setupExe ($silent + @("/DIR=`"$installA`"", "/LOG=`"$logDir\install2.log`"")) "reinstall over existing install"
     Assert-That ((Get-Content -Raw -Encoding UTF8 $cfgPath) -match [regex]::Escape($marker)) "config.json marker survives reinstall"
     Assert-That ((Test-Path -LiteralPath $dataFile) -and ((Get-Content -Raw $dataFile) -match [regex]::Escape($marker))) "data\ file survives reinstall"
     Assert-That (Test-Path -LiteralPath (Join-Path $engineData "sessions.json")) "giveaways_engine\data survives reinstall"
     Assert-That (-not (Test-Path -LiteralPath (Join-Path $installA "TwitchDropsSentinel.update"))) "stale updater leftover .update is removed on upgrade"
+    Assert-That (-not (Test-Path -LiteralPath (Join-Path $installA "HellHarvest.update"))) "stale HellHarvest.update is removed on upgrade"
     Assert-That (Test-Path -LiteralPath $exe) "exe still installed after reinstall"
+    Assert-That (-not (Test-Path -LiteralPath $legacyExe)) "4.4.x upgrade: the old exe is removed"
+    Assert-That (Test-Path -LiteralPath (Join-Path $installA "uninstall-ids.txt")) "4.4.x upgrade: the uninstaller marker is written"
+    if ($script:checkRun) {
+        Assert-That ((Get-RunValue "HellHarvest") -eq "`"$exe`" --minimized") "4.4.x upgrade: the autostart value moves to HellHarvest, arguments kept"
+        Assert-That ((Get-RunValue "TwitchDropsSentinel") -eq $null) "4.4.x upgrade: the old autostart value is gone (no duplicate)"
+        Assert-That (((Get-RunValue "HellHarvest" $approvedKey) -join ",") -eq "3,0,0,0,1,2,3,4,5,6,7,8") "4.4.x upgrade: a disabled autostart stays disabled"
+        Assert-That ((Get-RunValue "TwitchDropsSentinel" $approvedKey) -eq $null) "4.4.x upgrade: the old Task Manager state is gone"
+        # uninstall must remove both names: put the old one back beside the new one
+        Set-ItemProperty -Path $runKey -Name "TwitchDropsSentinel" -Value "`"$legacyExe`" --minimized"
+    }
 
     # --- scheduler tasks: uninstall removes the one pointing into its folder, never another copy's (disabled, never run) ---
     $taskTag = [Guid]::NewGuid().ToString("N").Substring(0, 8)
-    $script:checkTasks = @("FreeGamesClaimerStudio-check-own-$taskTag", "FreeGamesClaimerStudio-check-other-$taskTag")
-    foreach ($pair in @(@($script:checkTasks[0], $installA), @($script:checkTasks[1], (Join-Path $Scratch "other copy")))) {
+    $script:checkTasks = @("HellHarvestGiveaways-check-own-$taskTag", "FreeGamesClaimerStudio-check-own-$taskTag",
+        "HellHarvestGiveaways-check-other-$taskTag", "FreeGamesClaimerStudio-check-other-$taskTag")
+    $otherCopy = Join-Path $Scratch "other copy"
+    foreach ($pair in @(@($script:checkTasks[0], $installA), @($script:checkTasks[1], $installA), @($script:checkTasks[2], $otherCopy), @($script:checkTasks[3], $otherCopy))) {
         $taskAction = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless `"node.exe`" `"$($pair[1])\giveaways_engine\runner.js`" --scheduled"
         Register-ScheduledTask -TaskName $pair[0] -Action $taskAction -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At "03:00") `
             -Settings (New-ScheduledTaskSettingsSet -Disable) | Out-Null
@@ -298,7 +336,13 @@ try {
     Assert-That (Test-Path -LiteralPath $unins) "uninstaller present"
     Invoke-Setup $unins @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/KEEPDATA=1", "/LOG=`"$logDir\uninstall1.log`"") "uninstall /KEEPDATA=1"
     Assert-That (-not (Get-ScheduledTask -TaskName $script:checkTasks[0] -ErrorAction SilentlyContinue)) "uninstall removes the scheduler task pointing into its folder"
-    Assert-That ([bool](Get-ScheduledTask -TaskName $script:checkTasks[1] -ErrorAction SilentlyContinue)) "uninstall keeps the scheduler task of another copy"
+    Assert-That (-not (Get-ScheduledTask -TaskName $script:checkTasks[1] -ErrorAction SilentlyContinue)) "uninstall removes the old-name scheduler task pointing into its folder"
+    Assert-That ([bool](Get-ScheduledTask -TaskName $script:checkTasks[2] -ErrorAction SilentlyContinue)) "uninstall keeps the scheduler task of another copy"
+    Assert-That ([bool](Get-ScheduledTask -TaskName $script:checkTasks[3] -ErrorAction SilentlyContinue)) "uninstall keeps the old-name scheduler task of another copy"
+    if ($script:checkRun) {
+        Assert-That ((Get-RunValue "HellHarvest") -eq $null -and (Get-RunValue "TwitchDropsSentinel") -eq $null) "uninstall removes the autostart value under both names"
+        Assert-That ((Get-RunValue "HellHarvest" $approvedKey) -eq $null) "uninstall removes the Task Manager state of the autostart"
+    }
     Assert-That (Wait-Gone $exe) "keep: program exe removed"
     Assert-That (Wait-Gone (Join-Path $installA "portable_runtime")) "keep: portable_runtime removed"
     Assert-That (Wait-Gone (Join-Path $installA "dist")) "keep: dist removed"
@@ -350,7 +394,7 @@ try {
     $log1 = Get-Content -Raw -Encoding UTF8 "$logDir\migrate1.log"
     Assert-That (([regex]::Matches($log1, "Migrate: copied ")).Count -eq $migrated.Count) "migrate: the setup log names every copied file ($($migrated.Count))"
     Assert-That ($log1 -match "Migrate: done, $($migrated.Count) copied, 0 skipped, 0 failed") "migrate: the setup log ends with the totals"
-    Assert-That (Test-Path -LiteralPath (Join-Path $installB "TwitchDropsSentinel.exe")) "migrate: the program itself is installed"
+    Assert-That (Test-Path -LiteralPath (Join-Path $installB "HellHarvest.exe")) "migrate: the program itself is installed"
 
     # an upgrade over an installed copy never migrates, whatever the switches say
     $keepText = "upgrade-keeps-this"
@@ -469,10 +513,9 @@ try {
     $changed = @(Compare-Object -ReferenceObject $shortcutsBefore -DifferenceObject $shortcutsAfter -ErrorAction SilentlyContinue)
     foreach ($c in $changed) { Write-Host "[INFO] shortcut $($c.SideIndicator) $($c.InputObject)" }
     # other programs may touch their own shortcuts while the check runs; only ours count
-    $ours = @($changed | Where-Object { (Split-Path $_.InputObject -Leaf) -like "*Sentinel*" })
-    Assert-That ($ours.Count -eq 0) "no Sentinel shortcut created or removed in Start menu or on the desktop"
-    Assert-That (-not ($shortcutsAfter | Where-Object { (Split-Path $_ -Leaf) -like "Hell Harvest*" })) "no 'Hell Harvest' shortcut exists"
-    Assert-That ((Get-RunValue) -eq $runBefore) "autostart Run value of the user's own copy unchanged"
+    $ours = @($changed | Where-Object { $leaf = Split-Path $_.InputObject -Leaf; ($leaf -like "*Sentinel*") -or ($leaf -like "Hell Harvest*") })
+    Assert-That ($ours.Count -eq 0) "no Hell Harvest or Sentinel shortcut created or removed in Start menu or on the desktop"
+    Assert-That ((Get-RunValues) -eq $runBefore) "autostart Run values of the user's own copy unchanged"
 }
 catch {
     Write-Host "[FAIL] unexpected error: $($_.Exception.Message)"
@@ -483,6 +526,13 @@ finally {
         if ($name -and (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
     }
     # the check must not leave an install behind, whatever happened
+    if ($script:checkRun) {
+        # the check made these values itself (it runs only when the account had none of them)
+        foreach ($n in @("HellHarvest", "TwitchDropsSentinel")) {
+            if ((Get-RunValue $n $runKey) -ne $null) { Remove-ItemProperty -Path $runKey -Name $n -ErrorAction SilentlyContinue }
+            if ((Get-RunValue $n $approvedKey) -ne $null) { Remove-ItemProperty -Path $approvedKey -Name $n -ErrorAction SilentlyContinue }
+        }
+    }
     if ($appId -and (Test-Path $uninstKey)) {
         $u = Join-Path $script:activeInstall "unins000.exe"
         if (Test-Path -LiteralPath $u) {

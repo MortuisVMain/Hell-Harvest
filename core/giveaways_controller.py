@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from aiohttp import web
 
+import app_ids
+
 logger = logging.getLogger("sentinel.giveaways")
 
 SSE_PING_EVERY = 15  # seconds of silence before the stream handler writes a ": ping" comment
@@ -45,16 +47,29 @@ RUN_LOG_TAIL_BYTES = 4096
 FGC_ROOT = resolve_fgc_root()
 DATA_DIR = FGC_ROOT / "data"
 CMD_ENTRY = FGC_ROOT / "ClaimGames.cmd"
-LEGACY_TASK_NAME = "FreeGamesClaimerStudio"  # 3.7.0 and older: one name for every install, so each copy took the task of another for its own
+TASK_PREFIX = app_ids.TASK_PREFIX
+LEGACY_TASK_NAME = app_ids.LEGACY_TASK_PREFIX  # 3.7.0 and older: one name for every install, so each copy took the task of another for its own
+
+
+def _install_digest(install_dir: Path) -> str:
+    return hashlib.sha1(str(install_dir).casefold().encode("utf-8")).hexdigest()[:8]
 
 
 def install_task_name(install_dir: Path) -> str:
-    """The task name of one install: copies in different folders never share a task."""
-    digest = hashlib.sha1(str(install_dir).casefold().encode("utf-8")).hexdigest()[:8]
-    return f"{LEGACY_TASK_NAME}-{digest}"
+    """The task name of one install: copies in different folders never share a task. A folder still on the legacy ids
+    (old uninstaller, see app_ids) keeps the old prefix so that uninstaller removes the task."""
+    return f"{app_ids.task_prefix(install_dir)}-{_install_digest(install_dir)}"
+
+
+def legacy_install_task_name(install_dir: Path) -> str:
+    """The name this install's task had before the rename to Hell Harvest (4.x up to 4.4)."""
+    return f"{LEGACY_TASK_NAME}-{_install_digest(install_dir)}"
 
 
 TASK_NAME = install_task_name(PROJECT_DIR)
+# names to move to TASK_NAME: this install's own old name first, then the shared 3.7.0 one; in a folder that keeps the
+# legacy ids TASK_NAME is the old hashed name itself, so only the 3.7.0 one is left
+LEGACY_TASK_NAMES = tuple(n for n in (legacy_install_task_name(PROJECT_DIR), LEGACY_TASK_NAME) if n != TASK_NAME)
 ENGINE_INCOMPLETE_MARK = ".engine-install-incomplete"  # in the engine's data/: written before npm install, removed when it succeeded
 SESSIONS_FILE = "sessions.json"  # store -> last login state the engine saw: {account, confirmedAt} or {account: null}
 # The browser that signs in and claims ("giveaways_browser" in config.json). Each browser has its own profile and so its own record
@@ -486,13 +501,14 @@ class GiveawaysOrchestrator:
         )
         logger.info(f"Created scheduler task {TASK_NAME}: days={days}, runner={runner_file}")
 
-    async def _adopt_legacy_task(self, own_exists: bool) -> bool:
-        """Moves the task of 3.7.0 and older to this install's name when it is this install's (or its install is gone).
+    async def _adopt_legacy_task(self, legacy_name: str, own_exists: bool) -> bool:
+        """Moves a task under an old name (FreeGamesClaimerStudio-<hash> or the 3.7.0 FreeGamesClaimerStudio) to this install's
+        HellHarvestGiveaways name when it is this install's (or its install is gone).
 
-        The legacy name was shared by every install. A task whose runner.js still exists in another folder stays for that
+        The 3.7.0 name was shared by every install. A task whose runner.js still exists in another folder stays for that
         install to take. True when the scheduler was changed.
         """
-        legacy = await self._query_scheduler(force=True, task_name=LEGACY_TASK_NAME)
+        legacy = await self._query_scheduler(force=True, task_name=legacy_name)
         action = legacy.get("action") or {}
         if not legacy.get("exists") or (action.get("execute") or "").lower() != "conhost.exe":
             return False
@@ -502,25 +518,30 @@ class GiveawaysOrchestrator:
         runner = found.group(1)
         here = runner.casefold() == str(resolve_fgc_root() / "runner.js").casefold()
         if not here and (own_exists or Path(runner).is_file()):
-            logger.info(f"Scheduler task {LEGACY_TASK_NAME} belongs to another install, left as is: {runner}")
+            logger.info(f"Scheduler task {legacy_name} belongs to another install, left as is: {runner}")
             return False
         await self._run_scheduler_write(
-            f"$t = Get-ScheduledTask -TaskName '{LEGACY_TASK_NAME}'; "
+            f"$t = Get-ScheduledTask -TaskName '{legacy_name}'; "
             f"if (-not (Get-ScheduledTask -TaskName '{TASK_NAME}' -ErrorAction SilentlyContinue)) "
             f"{{ Register-ScheduledTask -TaskName '{TASK_NAME}' -InputObject $t | Out-Null }}; "
-            f"Unregister-ScheduledTask -TaskName '{LEGACY_TASK_NAME}' -Confirm:$false"
+            f"Unregister-ScheduledTask -TaskName '{legacy_name}' -Confirm:$false"
         )
-        logger.info(f"Scheduler task {LEGACY_TASK_NAME} moved to {TASK_NAME}" + (" (already there, the old one removed)" if own_exists else ""))
+        logger.info(f"Scheduler task {legacy_name} moved to {TASK_NAME}" + (" (already there, the old one removed)" if own_exists else ""))
         return True
 
     async def repair_task_paths(self) -> None:
-        """At service start: takes over the task of 3.7.0 and older, re-points it when the app or Node.js moved. Never raises, never creates."""
+        """At service start: takes over the tasks of 3.7.0 and of builds before the rename, re-points it when the app or Node.js moved. Never raises, never creates."""
         async with self._scheduler_write_lock:
             self._repair_error = None
             try:
                 sched = await self._query_scheduler(force=True)
-                if not sched.get("queryFailed") and await self._adopt_legacy_task(bool(sched.get("exists"))):
-                    sched = await self._query_scheduler(force=True)
+                if not sched.get("queryFailed"):
+                    own_exists, changed = bool(sched.get("exists")), False
+                    for legacy_name in LEGACY_TASK_NAMES:
+                        if await self._adopt_legacy_task(legacy_name, own_exists):
+                            changed, own_exists = True, True
+                    if changed:
+                        sched = await self._query_scheduler(force=True)
                 action = sched.get("action") or {}
                 is_ours = (action.get("execute") or "").lower() == "conhost.exe" and "runner.js" in (action.get("arguments") or "")
                 if not sched.get("exists") or not is_ours:
@@ -563,7 +584,7 @@ class GiveawaysOrchestrator:
 
     async def update_scheduler_days(self, days: List[str]) -> dict:
         """
-        Updates the weekly scheduled days for FreeGamesClaimerStudio in Windows Task Scheduler, creating the task if it
+        Updates the weekly scheduled days for HellHarvestGiveaways in Windows Task Scheduler, creating the task if it
         does not exist yet. Preserves StartBoundary (execution time). If days is empty, disables the task.
         """
         valid_days = [d.capitalize() for d in days if d.capitalize() in DAY_BITS]
@@ -773,7 +794,7 @@ class GiveawaysOrchestrator:
                 raise web.HTTPConflict(reason="Сбор раздач уже запущен.")
             sched = await self._query_scheduler(force=True)
             if sched.get("state") == "Running":
-                raise web.HTTPConflict(reason="Системное задание 'FreeGamesClaimerStudio' сейчас активно в фоне.")
+                raise web.HTTPConflict(reason="Системное задание 'HellHarvestGiveaways' сейчас активно в фоне.")
             runner_file = fgc_dir / "runner.js"
             if not runner_file.is_file() and not cmd_file.is_file():
                 raise web.HTTPNotFound(reason=f"Модуль раздач не найден по пути {fgc_dir}")

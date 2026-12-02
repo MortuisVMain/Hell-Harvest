@@ -28,7 +28,6 @@ namespace TwitchDropsSentinel
     /// </summary>
     public static class StartConflict
     {
-        public const string ExeName = "TwitchDropsSentinel.exe";
         public static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(10);
         public static readonly TimeSpan MutexWait = TimeSpan.FromSeconds(10);
 
@@ -132,7 +131,7 @@ namespace TwitchDropsSentinel
             bool anyOther = false;
             foreach (var copy in running)
             {
-                if (copy.Pid == ownPid || !Path.GetFileName(copy.ExePath).Equals(ExeName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (copy.Pid == ownPid || !AppIds.IsExeName(copy.ExePath)) continue; // either name: a 4.4.x copy runs as TwitchDropsSentinel.exe
                 string? dir = Path.GetDirectoryName(copy.ExePath);
                 if (dir == null || Normalize(dir) == Normalize(ownDir)) continue;
                 string? version = readVersion(dir);
