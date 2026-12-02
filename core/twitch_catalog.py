@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Awaitable, Callable, Iterable
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger("TwitchDropsSentinel.TwitchCatalog")
 
 LIVE_STATUSES = ("ACTIVE", "UPCOMING")
 REFRESH_INTERVAL = 900.0  # seconds between catalog refreshes
+RETRY_DELAYS = (60.0, 120.0, 300.0)  # after a failed refresh: short retries, then REFRESH_INTERVAL again
 DETAILS_CHUNK = 20  # CampaignDetails queries per GQL batch
 _BOX_ART_SIZE = re.compile(r"\{width\}x\{height\}|(?<=-)\d+x\d+(?=\.\w+$)")
 
@@ -105,18 +106,44 @@ def should_refresh(last_activity: float | None, now: float, interval: float = RE
     return last_activity is None or now - last_activity >= interval
 
 
+def _not_ended(c: Any, wall: datetime) -> bool:
+    end = _ts(c.get("endAt")) if isinstance(c, dict) else None
+    return isinstance(c, dict) and (end is None or end > wall)
+
+
 class CatalogRefresher:
-    """Keeps the catalog young while farming: one dashboard request per refresh, CampaignDetails only for unseen ids."""
+    """Keeps the catalog young while farming: one dashboard request per refresh, CampaignDetails only for unseen ids.
+    `extra`: campaigns the dashboard does not list but the catalog shows (the TV login's dashboard is empty: channel and
+    priority-game finds, started campaigns); kept across fetches until they end, a dashboard copy wins."""
 
     def __init__(self, fetcher: Any) -> None:
         self.fetcher = fetcher
         self.known: dict[str, dict[str, Any]] = {}
+        self.extra: dict[str, dict[str, Any]] = {}
         self.last_activity: float | None = None
+        self.failures = 0  # failed refreshes in a row
+        self.retry_at: float | None = None  # a short retry after a failure, instead of the full interval
 
-    def note_inventory(self, campaigns: dict[str, Any], now: float) -> None:
-        """Remember the details a full inventory fetch merged, and that it just published the catalog."""
+    def note_inventory(self, campaigns: dict[str, Any], now: float, extra: dict[str, Any] | None = None) -> None:
+        """Remember the details a full inventory fetch merged and its extra finds; the caller publishes (see publish)."""
         self.known = {cid: c for cid, c in campaigns.items() if isinstance(c, dict) and c.get("status") in LIVE_STATUSES}
+        wall = datetime.now(timezone.utc)
+        self.extra = {cid: c for cid, c in {**self.extra, **(extra or {})}.items() if _not_ended(c, wall)}
         self.last_activity = now
+        self.failures, self.retry_at = 0, None
+
+    def publish(self) -> None:
+        """Hand the dashboard campaigns plus the still-running extra ones to the fetcher. Never raises."""
+        wall = datetime.now(timezone.utc)
+        self.extra = {cid: c for cid, c in self.extra.items() if _not_ended(c, wall)}
+        campaigns = {**self.extra, **self.known}
+        publish_first_party(self.fetcher, campaigns, campaigns.keys())
+
+    def due(self, now: float) -> bool:
+        """A short retry is pending and due, or nothing published the catalog within the interval."""
+        if self.retry_at is not None:
+            return now >= self.retry_at
+        return should_refresh(self.last_activity, now)
 
     async def refresh(
         self,
@@ -124,8 +151,9 @@ class CatalogRefresher:
         fetch_details: Callable[[list[tuple[str, Any]]], Awaitable[dict[str, Any]]],
         now: float,
     ) -> bool:
-        """Returns True when a refreshed catalog was published. Failures are logged, the old catalog stays."""
-        if not should_refresh(self.last_activity, now):
+        """Returns True when a refreshed catalog was published. Failures are logged, the old catalog stays, and the next
+        tries come after RETRY_DELAYS; when those fail too, after the normal interval (then the ladder starts again)."""
+        if not self.due(now):
             return False
         try:
             response = await request()
@@ -137,10 +165,17 @@ class CatalogRefresher:
                 details.update(await fetch_details(new[i:i + DETAILS_CHUNK]))
             merged = {cid: {**(self.known.get(cid) or details.get(cid) or c), "status": c["status"]} for cid, c in live.items()}
         except Exception as exc:
-            logger.error("Catalog refresh failed, keeping the previous catalog: %s", exc, exc_info=True)
-            self.last_activity = now  # next try after a full interval, not every tick
+            self.last_activity = now
+            if self.failures < len(RETRY_DELAYS):
+                self.retry_at = now + RETRY_DELAYS[self.failures]
+                self.failures += 1
+            else:  # the short retries failed too: back to the normal interval, then the ladder starts again
+                self.failures, self.retry_at = 0, None
+            wait = (self.retry_at - now) if self.retry_at is not None else REFRESH_INTERVAL
+            logger.error("Catalog refresh failed, keeping the previous catalog; next try in %d s: %s", wait, exc, exc_info=True)
             return False
         self.known = merged
         self.last_activity = now
-        publish_first_party(self.fetcher, merged, merged.keys())
+        self.failures, self.retry_at = 0, None
+        self.publish()
         return True

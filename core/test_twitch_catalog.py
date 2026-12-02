@@ -140,8 +140,9 @@ class Publish(unittest.TestCase):
         import twitch
         src = inspect.getsource(twitch.Twitch.fetch_inventory)
         merge = src.index("inventory_data = self._merge_data(inventory_data, chunk_campaigns_data)")
-        publish = src.index("publish_first_party(")
+        publish = src.index("self._start_catalog_refresh(")  # it publishes (CatalogRefresher.publish)
         self.assertLess(merge, publish)
+        self.assertLess(src.index("await self._discover_missing_priority("), publish, "priority finds belong in the catalog")
 
 
 class FirstPartyPrecedence(unittest.TestCase):
@@ -348,20 +349,43 @@ class TvLoginCatalogTests(unittest.IsolatedAsyncioTestCase):
         r = tc.CatalogRefresher(self.fetcher)
         r.note_inventory({}, now=0.0, extra={"f1": campaign("f1"), "gone": campaign("gone", start=-9, end=-1)})
         r.note_inventory({}, now=10.0, extra={"f2": campaign("f2", game_id="8", game="Other")})  # a pass that found only f2
-        self.assertEqual(self.ids(r.publish()), ["f1", "f2"])
+        r.publish()
+        self.assertEqual(self.ids(self.published[-1]), ["f1", "f2"])
 
     async def test_the_dashboard_version_of_a_campaign_wins_over_the_found_one(self):
         r = tc.CatalogRefresher(self.fetcher)
         r.note_inventory({"a": dict(campaign("a"), name="from dashboard")}, now=0.0, extra={"a": dict(campaign("a"), name="found")})
-        names = [rw["name"] for g in r.publish() for rw in g["rewards"]]
-        self.assertEqual(names, ["from dashboard"])
+        r.publish()
+        self.assertEqual([rw["name"] for g in self.published[-1] for rw in g["rewards"]], ["from dashboard"])
 
     def test_publish_hands_the_catalog_to_the_fetcher(self):
         r = tc.CatalogRefresher(self.fetcher)
         r.note_inventory({"a": campaign("a")}, now=0.0, extra={"f": campaign("f", game_id="9", game="F")})
-        groups = r.publish()
-        self.assertEqual(self.published, [groups])
-        self.assertEqual(self.ids(groups), ["a", "f"])
+        r.publish()
+        self.assertEqual(len(self.published), 1)
+        self.assertEqual(self.ids(self.published[0]), ["a", "f"])
+
+
+class TvCatalogExtraTests(unittest.TestCase):
+    """Which campaigns beyond the dashboard a login's catalog shows."""
+
+    def client(self, client_type):
+        import twitch
+        c = object.__new__(twitch.Twitch)
+        c._client_type = client_type
+        c._priority_discovered = {"p": campaign("p")}
+        return c
+
+    def test_tv_login_shows_started_channel_and_priority_finds(self):
+        from constants import ClientType
+        data = {"s": campaign("s"), "d": campaign("d"), "p": campaign("p"), "other": campaign("other")}
+        extra = self.client(ClientType.SMARTBOX)._catalog_extra(data, ["s"], {"d": data["d"]})
+        self.assertEqual(sorted(extra), ["d", "p", "s"])
+
+    def test_android_login_adds_nothing(self):
+        from constants import ClientType
+        data = {"s": campaign("s"), "p": campaign("p")}
+        self.assertEqual(self.client(ClientType.ANDROID_APP)._catalog_extra(data, ["s"], {}), {})
 
 
 class CatalogWhileEnginePaused(unittest.IsolatedAsyncioTestCase):

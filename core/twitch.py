@@ -2735,13 +2735,27 @@ class Twitch:
                     found[cid] = camp
         return found, complete
 
-    def _start_catalog_refresh(self, fetcher: Any, inventory_data: dict[str, JsonType], dashboard: dict[str, JsonType]) -> None:
-        """Remember this fetch's campaign details and make sure the light refresh task runs."""
+    def _catalog_extra(
+        self, inventory_data: dict[str, JsonType], started_ids: abc.Iterable[str], discovered: dict[str, JsonType]
+    ) -> dict[str, JsonType]:
+        """Campaigns the catalog shows beyond the dashboard. None for the android login (its dashboard lists them all);
+        the TV login's dashboard is empty, so its catalog is the started campaigns, the channel and the priority finds."""
+        if self._client_type is ClientType.ANDROID_APP:
+            return {}
+        ids = set(started_ids) | discovered.keys() | self._priority_discovered.keys()
+        return {cid: inventory_data[cid] for cid in ids if cid in inventory_data}
+
+    def _start_catalog_refresh(
+        self, fetcher: Any, inventory_data: dict[str, JsonType], dashboard: dict[str, JsonType],
+        extra: dict[str, JsonType] | None = None,
+    ) -> None:
+        """Remember this fetch's campaign details, publish the catalog and make sure the light refresh task runs."""
         from twitch_catalog import CatalogRefresher
         if self._catalog_refresher is None:
             self._catalog_refresher = CatalogRefresher(fetcher)
         loop = asyncio.get_running_loop()
-        self._catalog_refresher.note_inventory({cid: c for cid, c in inventory_data.items() if cid in dashboard}, loop.time())
+        self._catalog_refresher.note_inventory({cid: c for cid, c in inventory_data.items() if cid in dashboard}, loop.time(), extra)
+        self._catalog_refresher.publish()
         if self._catalog_task is None or self._catalog_task.done():
             global _CATALOG_TASK
             if _CATALOG_TASK is not None and not _CATALOG_TASK.done():
@@ -2866,14 +2880,12 @@ class Twitch:
             raise
 
         discovered = await self._maybe_discover_via_channels(inventory_data, available_list)
+        await self._discover_missing_priority(inventory_data)
 
         # the in-app catalog comes from these campaigns (Twitch's own data); a failure here is logged, never raised
         from campaigns_fetcher import CAMPAIGNS_FETCHER as _catalog_fetcher
-        from twitch_catalog import publish_first_party
-        publish_first_party(_catalog_fetcher, inventory_data, available_campaigns.keys() | discovered.keys())
-        self._start_catalog_refresh(_catalog_fetcher, inventory_data, available_campaigns)
-
-        await self._discover_missing_priority(inventory_data)
+        extra = self._catalog_extra(inventory_data, (c["id"] for c in ongoing_campaigns), discovered)
+        self._start_catalog_refresh(_catalog_fetcher, inventory_data, available_campaigns, extra)
 
         # filter out invalid campaigns
         for campaign_id in list(inventory_data.keys()):

@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, ChevronUp, Ellipsis, FileText, Flame, Gift, HardDrive, RefreshCw, Star, Timer, TriangleAlert, Trophy, Undo2, X, Zap } from 'lucide-react';
+import { Ban, Check, ChevronDown, ChevronUp, Ellipsis, FileText, Flame, Gift, HardDrive, KeyRound, RefreshCw, Star, Timer, TriangleAlert, Trophy, Undo2, X, Zap } from 'lucide-react';
 import React, { useState, useMemo, useEffect } from 'react';
 import { agoLabel, campaignDatesLine, campaignFacts, lastTrophyLine } from '../utils/campaignFacts';
 import { pluralRu } from '../utils/idleInfo';
@@ -12,6 +12,7 @@ import { hiddenRewardIds, queueItems, rewardMatchesQuery, rewardQueueKey, usable
 import { CartridgeCover } from './CartridgeCover';
 import { forceFarmBlock } from '../utils/forceFarm.mjs';
 import { useTactileAudio } from '../hooks/useTactileAudio';
+import { catalogHint } from '../utils/catalogHint';
 
 interface GameShelfProps {
   games: GameItem[];
@@ -40,6 +41,10 @@ interface GameShelfProps {
   rewardCategories?: Record<string, string>; // settings.reward_campaign_categories
   rewardWatchingId?: string | null; // the campaign the engine is watching right now
   onUpdateSettings: (changes: Partial<SentinelSettings>) => Promise<void> | void;
+  signedIn?: boolean; // a Twitch login exists
+  authClient?: 'android' | 'tv' | null; // tv: Twitch gives it no campaign list, the catalog is only what the app finds
+  codePending?: boolean; // a device code waits on the dashboard
+  onBrowserLogin?: () => void; // the Twitch window sign-in (Android client, full campaign list)
 }
 
 export { CartridgeCover };
@@ -90,8 +95,13 @@ export const GameShelf: React.FC<GameShelfProps> = ({
   onOpenVaultFile,
   onShowToast,
   onToggleUserLinked,
+  signedIn = false,
+  authClient = null,
+  codePending = false,
+  onBrowserLogin,
 }) => {
   const { playClick } = useTactileAudio();
+  const hint = catalogHint({ signedIn, authClient, gamesCount: games.length, codePending });
 
   // 1. All useState hooks declared cleanly at the top to prevent TDZ errors
   const [filterMode, setFilterMode] = useState<'all' | 'drops' | 'priority' | 'claimed' | 'installed' | 'excluded' | 'removed' | 'rewards'>('all');
@@ -753,6 +763,25 @@ export const GameShelf: React.FC<GameShelfProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Why the catalog is empty or thin, and the sign-in that fixes it */}
+      {hint && (
+        <div className="titanium-island" role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', padding: '8px 14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--fs-xs)', color: 'var(--text-secondary)', minWidth: 0 }}>
+            <KeyRound className="ui-icon" style={{ color: 'var(--led-amber)', flexShrink: 0 }} aria-hidden="true" focusable="false" />
+            <span>
+              {hint === 'sign_in'
+                ? 'Каталог появится после входа в Twitch: он собирается из кампаний вашего аккаунта.'
+                : 'Вход через ТВ-клиент: Twitch не отдаёт ему список кампаний, поэтому в каталоге только начатые кампании и найденные на каналах. Для полного каталога войдите через окно Twitch (Android).'}
+            </span>
+          </div>
+          {onBrowserLogin && (
+            <button className="tactile-btn active-mint" style={{ minHeight: '24px', fontSize: 'var(--fs-xs)' }} onClick={() => { playClick(); onBrowserLogin(); }}>
+              {hint === 'sign_in' ? 'Войти в Twitch' : 'Войти через окно Twitch (Android)'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Trophies: one line on the campaigns tab (expandable, remembered), always open on "Собрано" */}
       {(activeFilter === 'all' || activeFilter === 'claimed') && (
