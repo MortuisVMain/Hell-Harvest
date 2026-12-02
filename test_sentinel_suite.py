@@ -22,7 +22,7 @@ import subprocess
 
 # Tests must never open the Twitch activation page in the user's real browser (child processes inherit this).
 os.environ["SENTINEL_NO_BROWSER"] = "1"
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 import psutil
 import re
@@ -136,6 +136,49 @@ TEST_PORT = _free_port()
 BASE_URL = f"http://127.0.0.1:{TEST_PORT}"
 _LIVE_HASHES = {path: _sha256(path) for path in LIVE_PROTECTED}
 sys.path.insert(0, str(SANDBOX))  # `core.*` imports resolve to the sandbox copy, not the live tree
+
+_SANDBOX_MODULES: dict = {}  # sandbox-core modules between gates under pytest; a plain run keeps them in sys.modules
+
+
+def _module_under(module, root: str) -> bool:
+    path = getattr(module, "__file__", None)
+    return bool(path) and os.path.normcase(os.path.abspath(path)).startswith(root)
+
+
+@contextmanager
+def sandbox_imports_first():
+    """`pytest test_sentinel_suite.py core` imports the checkout's core modules (the core tests and what they import)
+    before any gate runs, in the same process. For one gate this hides them, puts the sandbox core first on sys.path
+    and brings back the sandbox modules of earlier gates; afterwards it swaps back, so the core tests keep the very
+    module objects they were collected with (docs/solutions/091-suite-and-core-tests-share-sys-modules.md)."""
+    live_root = os.path.normcase(str(WORKSPACE / "core")) + os.sep
+    sandbox_root = os.path.normcase(str(SANDBOX / "core")) + os.sep
+    hidden = {name: module for name, module in sys.modules.items() if _module_under(module, live_root)}
+    for name in hidden:
+        del sys.modules[name]
+    sys.modules.update(_SANDBOX_MODULES)
+    saved_path = list(sys.path)
+    sys.path.insert(0, str(SANDBOX / "core"))
+    try:
+        yield
+    finally:
+        sys.path[:] = saved_path
+        _SANDBOX_MODULES.clear()
+        _SANDBOX_MODULES.update({name: module for name, module in sys.modules.items() if _module_under(module, sandbox_root)})
+        for name in _SANDBOX_MODULES:
+            del sys.modules[name]
+        sys.modules.update(hidden)
+
+
+try:
+    import pytest
+except ImportError:  # the suite also runs as a plain script, where pytest is optional
+    pytest = None
+if pytest is not None:
+    @pytest.fixture(autouse=True)
+    def _gate_imports_the_sandbox_core():
+        with sandbox_imports_first():
+            yield
 
 
 def _cleanup_sandbox():
@@ -667,10 +710,20 @@ def test_giveaways_hub_integration():
     core_dir = SANDBOX / "core"
     if str(core_dir) not in sys.path:
         sys.path.insert(0, str(core_dir))
+    from unittest import mock
+    import giveaways_controller
     from giveaways_controller import GiveawaysOrchestrator
 
+    # Its own claimed-games file, not the user's giveaways database: the gate runs the same in a fresh checkout.
+    # No toasts: the fixture game would be "newly claimed" for a notifier an earlier gate already primed.
+    fgc_fixture = Path(tempfile.mkdtemp(prefix="fgc_fixture_", dir=SANDBOX))
+    (fgc_fixture / "data").mkdir()
+    (fgc_fixture / "data" / "epic-games.json").write_text(json.dumps({"suite@example.test": {
+        "suite-fixture-game": {"title": "Suite Fixture Game", "time": "2026-01-02 03:04:05", "status": "claimed",
+                               "url": "https://store.epicgames.com/p/suite-fixture-game"}}}), encoding="utf-8")
     orchestrator = GiveawaysOrchestrator()
-    state = asyncio.run(orchestrator.get_state())
+    with mock.patch.dict(os.environ, {"FGC_PATH": str(fgc_fixture)}), mock.patch.object(giveaways_controller, "notify_new_claims"):
+        state = asyncio.run(orchestrator.get_state())
 
     assert "runner" in state, "State must contain 'runner'"
     assert "stores" in state, "State must contain 'stores'"
@@ -685,9 +738,9 @@ def test_giveaways_hub_integration():
     assert "unity" in store_ids, "Unity store missing"
 
     # Inventory test
-    assert len(state["inventory"]) > 0, "Inventory must contain claimed items"
-    first_item = state["inventory"][0]
-    assert "id" in first_item and "title" in first_item and "store" in first_item
+    assert [(i["id"], i["title"], i["store"], i["status"]) for i in state["inventory"]] == [
+        ("epic:suite@example.test:suite-fixture-game", "Suite Fixture Game", "epic", "claimed")], f"Inventory must list the fixture claim: {state['inventory']}"
+    assert state["stores"]["epic"]["claimedCount"] == 1, f"the Epic card must count the fixture claim: {state['stores']['epic']}"
 
     # Scheduler test
     sched = state["scheduler"]
