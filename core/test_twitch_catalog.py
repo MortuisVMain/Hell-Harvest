@@ -284,7 +284,7 @@ class CatalogRefreshTests(unittest.IsolatedAsyncioTestCase):
         await r.refresh(self.request, self.details, now=0.0)
         self.assertEqual([len(c) for c in self.detail_chunks], [20, 20, 5])
 
-    async def test_failure_keeps_old_catalog_and_waits_a_full_interval(self):
+    async def test_failure_keeps_old_catalog_and_retries_after_1_2_5_minutes_then_the_interval(self):
         r = tc.CatalogRefresher(self.fetcher)
         await r.refresh(self.request, self.details, now=0.0)
         before = list(self.published)
@@ -292,11 +292,108 @@ class CatalogRefreshTests(unittest.IsolatedAsyncioTestCase):
         async def boom():
             raise RuntimeError("gql down")
 
-        with self.assertLogs("TwitchDropsSentinel.TwitchCatalog", level="ERROR"):
-            self.assertFalse(await r.refresh(boom, self.details, now=901.0))
+        t = 901.0
+        for delay in (60.0, 120.0, 300.0, 900.0):  # three short retries, then back to the normal interval
+            with self.assertLogs("TwitchDropsSentinel.TwitchCatalog", level="ERROR"):
+                self.assertFalse(await r.refresh(boom, self.details, now=t))
+            self.assertFalse(r.due(t + delay - 1), f"retried before {delay} s")
+            self.assertTrue(r.due(t + delay), f"not retried after {delay} s")
+            t += delay
         self.assertEqual(self.published, before)
-        self.assertFalse(tc.should_refresh(r.last_activity, 901.0 + 60), "a failing Twitch must not be retried every minute")
-        self.assertTrue(tc.should_refresh(r.last_activity, 901.0 + 900))
+
+    async def test_a_success_after_a_failure_resets_the_retries(self):
+        r = tc.CatalogRefresher(self.fetcher)
+
+        async def boom():
+            raise RuntimeError("gql down")
+
+        with self.assertLogs("TwitchDropsSentinel.TwitchCatalog", level="ERROR"):
+            await r.refresh(boom, self.details, now=0.0)
+        self.assertTrue(await r.refresh(self.request, self.details, now=60.0))
+        self.assertFalse(r.due(60.0 + 899))
+        with self.assertLogs("TwitchDropsSentinel.TwitchCatalog", level="ERROR"):
+            await r.refresh(boom, self.details, now=960.0)
+        self.assertTrue(r.due(960.0 + 60), "the retry ladder starts again at 1 min")
+
+
+class TvLoginCatalogTests(unittest.IsolatedAsyncioTestCase):
+    """TV (device-code) login: Twitch's ViewerDropsDashboard is empty, so the catalog is built from the campaigns found
+    through live channels, priority-game discovery and the started (in-progress) ones."""
+
+    def setUp(self):
+        self.published = []
+
+        class Fetcher:
+            def set_first_party(inner, groups):
+                self.published.append(groups)
+
+        self.fetcher = Fetcher()
+
+    async def empty_dashboard(self):
+        return {"data": {"currentUser": {"dropCampaigns": []}}}
+
+    async def no_details(self, chunk):
+        return {}
+
+    def ids(self, groups):
+        return sorted(rw["id"] for g in groups for rw in g["rewards"])
+
+    async def test_refresh_with_an_empty_dashboard_still_publishes_the_found_campaigns(self):
+        r = tc.CatalogRefresher(self.fetcher)
+        r.note_inventory({}, now=0.0, extra={"f1": campaign("f1", game_id="7", game="Found Game")})
+        self.assertTrue(await r.refresh(self.empty_dashboard, self.no_details, now=901.0))
+        self.assertEqual(self.ids(self.published[-1]), ["f1"])
+
+    async def test_found_campaigns_are_kept_across_inventory_fetches_until_they_end(self):
+        r = tc.CatalogRefresher(self.fetcher)
+        r.note_inventory({}, now=0.0, extra={"f1": campaign("f1"), "gone": campaign("gone", start=-9, end=-1)})
+        r.note_inventory({}, now=10.0, extra={"f2": campaign("f2", game_id="8", game="Other")})  # a pass that found only f2
+        self.assertEqual(self.ids(r.publish()), ["f1", "f2"])
+
+    async def test_the_dashboard_version_of_a_campaign_wins_over_the_found_one(self):
+        r = tc.CatalogRefresher(self.fetcher)
+        r.note_inventory({"a": dict(campaign("a"), name="from dashboard")}, now=0.0, extra={"a": dict(campaign("a"), name="found")})
+        names = [rw["name"] for g in r.publish() for rw in g["rewards"]]
+        self.assertEqual(names, ["from dashboard"])
+
+    def test_publish_hands_the_catalog_to_the_fetcher(self):
+        r = tc.CatalogRefresher(self.fetcher)
+        r.note_inventory({"a": campaign("a")}, now=0.0, extra={"f": campaign("f", game_id="9", game="F")})
+        groups = r.publish()
+        self.assertEqual(self.published, [groups])
+        self.assertEqual(self.ids(groups), ["a", "f"])
+
+
+class CatalogWhileEnginePaused(unittest.IsolatedAsyncioTestCase):
+    """Item 4 of the catalog work: a paused engine (user, game running, battery, schedule) keeps its Twitch client and
+    its catalog task; only the watch loop sleeps. So the catalog keeps refreshing while farming is paused."""
+
+    async def test_the_refresh_loop_ignores_the_pause(self):
+        import asyncio
+        from unittest import mock
+        import twitch
+
+        calls = []
+
+        class Refresher:
+            async def refresh(self, request, details, now):
+                calls.append(now)
+                return True
+
+        c = object.__new__(twitch.Twitch)
+        c._catalog_refresher = Refresher()
+        c.sentinel_paused = True
+        real_sleep = asyncio.sleep
+
+        async def fast_sleep(_seconds):
+            await real_sleep(0)
+
+        with mock.patch.object(twitch.asyncio, "sleep", fast_sleep):
+            task = asyncio.create_task(c._catalog_refresh_loop())
+            for _ in range(10):
+                await real_sleep(0)
+            task.cancel()
+        self.assertGreaterEqual(len(calls), 2)
 
 
 if __name__ == "__main__":
