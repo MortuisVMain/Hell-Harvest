@@ -40,6 +40,7 @@ ROLLBACK_MANIFEST = ROLLBACK_DIR / "manifest.json"
 # A version rolled back from is not offered again; a newer one is
 SKIP_FILE = PROJECT_DIR / "data" / "update_skip.json"
 
+from app_ids import EXE_NAME, LEGACY_EXE_NAME, exe_path
 from version import __version__ as CURRENT_VERSION
 REPO_API_URL = "https://api.github.com/repos/MortuisVMain/Hell-Harvest/releases/latest"
 # the beta channel reads the newest releases, pre-releases included (/releases/latest never returns a pre-release)
@@ -225,17 +226,23 @@ def get_optional_github_token() -> str:
 
     return ""
 
+UPDATE_NAME = "HellHarvest.update"
+LEGACY_UPDATE_NAME = "TwitchDropsSentinel.update"  # patch zips keep this name for 4.4.x updaters that only know it
+
+
 def check_and_apply_pending_exe_update() -> bool:
     """
-    Checks for TwitchDropsSentinel.update and swaps it to TwitchDropsSentinel.exe.
+    Swaps HellHarvest.update (or the legacy TwitchDropsSentinel.update) into HellHarvest.exe.
     On Windows NTFS, a running executable cannot be overwritten directly, but can be renamed.
     """
-    update_file = PROJECT_DIR / "TwitchDropsSentinel.update"
-    target_exe = PROJECT_DIR / "TwitchDropsSentinel.exe"
+    new_file = PROJECT_DIR / UPDATE_NAME
+    legacy_file = PROJECT_DIR / LEGACY_UPDATE_NAME
+    update_file = new_file if new_file.exists() else legacy_file
+    target_exe = exe_path(PROJECT_DIR)  # a folder still on the legacy names keeps its exe name
     if not update_file.exists():
         return False
     try:
-        old_exe = PROJECT_DIR / "TwitchDropsSentinel.exe.old"
+        old_exe = target_exe.with_name(target_exe.name + ".old")
         if old_exe.exists():
             try:
                 old_exe.unlink(missing_ok=True)
@@ -247,10 +254,16 @@ def check_and_apply_pending_exe_update() -> bool:
             except Exception as e:
                 logger.warning(f"Could not rotate running exe to .old: {e}")
         update_file.rename(target_exe)
-        logger.info("Successfully applied pending executable update: TwitchDropsSentinel.update -> TwitchDropsSentinel.exe")
+        logger.info(f"Successfully applied pending executable update: {update_file.name} -> {target_exe.name}")
+        if update_file is new_file and legacy_file.exists():
+            try:
+                legacy_file.unlink()
+                logger.info(f"Removed leftover legacy {LEGACY_UPDATE_NAME}: {UPDATE_NAME} was applied instead")
+            except OSError as exc:
+                logger.warning(f"Could not remove leftover {LEGACY_UPDATE_NAME}: {exc}")
         return True
     except Exception as e:
-        logger.warning(f"Could not swap TwitchDropsSentinel.update to .exe: {e}")
+        logger.warning(f"Could not swap {update_file.name} to .exe: {e}")
         return False
 
 class RollbackRecorder:
@@ -266,8 +279,8 @@ class RollbackRecorder:
 
     def before_write(self, target: Path) -> None:
         rel = target.resolve().relative_to(self.root.resolve()).as_posix()
-        if target.name == "TwitchDropsSentinel.update":  # swapped in for the exe right after extraction
-            self.before_write(target.with_name("TwitchDropsSentinel.exe"))
+        if target.name in (UPDATE_NAME, LEGACY_UPDATE_NAME):  # swapped in for the exe right after extraction
+            self.before_write(exe_path(self.root))
         if rel in self.saved or rel in self.added:
             return
         if target.is_file():
@@ -284,11 +297,28 @@ class RollbackRecorder:
         (self.dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
-def rollback_info(manifest_path: Optional[Path] = None) -> Optional[dict]:
+_logged_legacy_rollback: set[str] = set()
+
+
+def _crosses_rename(manifest_path: Path, root: Path) -> bool:
+    """True when putting the saved files back would bring the legacy exe into a folder that already runs HellHarvest.exe."""
+    try:
+        saved = json.loads(manifest_path.read_text(encoding="utf-8")).get("saved", [])
+    except (OSError, ValueError, AttributeError):
+        return False
+    return any(str(rel).lower() == LEGACY_EXE_NAME.lower() for rel in saved) and (root / EXE_NAME).exists()
+
+
+def rollback_info(manifest_path: Optional[Path] = None, root: Optional[Path] = None) -> Optional[dict]:
     """{"from_version", "to_version", "created"} of the update that can be rolled back, or None."""
     manifest_path = manifest_path or ROLLBACK_MANIFEST
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if _crosses_rename(manifest_path, root or PROJECT_DIR):
+            if str(manifest_path) not in _logged_legacy_rollback:
+                _logged_legacy_rollback.add(str(manifest_path))
+                logger.info("Rollback is not offered: the saved copy holds %s, from before the rename to %s", LEGACY_EXE_NAME, EXE_NAME)
+            return None
         return {"from_version": str(data["from_version"]), "to_version": str(data["to_version"]), "created": float(data["created"])}
     except FileNotFoundError:
         return None
@@ -313,7 +343,10 @@ def apply_rollback(root: Optional[Path] = None, rollback_dir: Optional[Path] = N
     from is remembered so it is not offered again. The app must restart."""
     root, rollback_dir, skip_file = root or PROJECT_DIR, rollback_dir or ROLLBACK_DIR, skip_file or SKIP_FILE
     manifest_path = rollback_dir / "manifest.json"
-    info = rollback_info(manifest_path)
+    info = rollback_info(manifest_path, root)
+    if info is None and _crosses_rename(manifest_path, root):
+        return False, ("Откат недоступен: сохранённая версия была до переименования в Hell Harvest, "
+                       "её возврат оставил бы автозапуск и ярлыки под старыми именами. Установите прежнюю версию её установщиком.")
     if info is None:
         return False, "Откатывать нечего: последнее обновление не сохранило прошлую версию."
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -980,7 +1013,7 @@ class GitHubUpdater:
             # Cleanup staging
             shutil.rmtree(staging_dir, ignore_errors=True)
 
-            # Immediately attempt to swap pending TwitchDropsSentinel.update to TwitchDropsSentinel.exe
+            # Immediately attempt to swap the pending .update file into the exe
             check_and_apply_pending_exe_update()
             recorder.finish(from_version, get_live_local_version())
 

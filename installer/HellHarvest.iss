@@ -1,5 +1,5 @@
 ; Hell Harvest (formerly Twitch Drops Sentinel): per-user installer (Inno Setup 6.3 or newer).
-; Build: ISCC.exe /DAppVersion=3.6.1 /DSourceDir="<staged release folder>" installer\TwitchDropsSentinel.iss
+; Build: ISCC.exe /DAppVersion=3.6.1 /DSourceDir="<staged release folder>" installer\HellHarvest.iss
 ; Add /DTEST_BUILD for the check build (no single-instance mutex, so it can install while a copy of the app runs).
 ; This file is UTF-8 without a BOM: Inno Setup 6.3+ reads that natively and no longer recommends a BOM.
 ; AppId below identifies the app to Windows for upgrades and uninstall. Never change it.
@@ -12,11 +12,19 @@
 #endif
 
 #define AppName "Hell Harvest"
-#define AppExe "TwitchDropsSentinel.exe"
+#define AppExe "HellHarvest.exe"
+; The ids up to 4.4.7 (docs/adr/007-rename-internal-ids.md): removed on upgrade and uninstall, still detected while running.
+#define LegacyExe "TwitchDropsSentinel.exe"
+#define AppUserModelID "Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1"
 #define RepoUrl "https://github.com/MortuisVMain/Hell-Harvest"
 
 [Setup]
+#ifdef TEST_BUILD
+; The check build has an id of its own: tools/check_installer.ps1 installs and uninstalls it next to a real install without touching that install's entry.
+AppId={{C18CC2FB-9B4A-4882-BA64-D61E372BB4C1}
+#else
 AppId={{18419608-0A2A-4C0A-9B06-78DA6D8F921C}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -26,8 +34,14 @@ AppSupportURL={#RepoUrl}/issues
 AppUpdatesURL={#RepoUrl}/releases
 VersionInfoVersion={#AppVersion}.0
 PrivilegesRequired=lowest
+#ifdef TEST_BUILD
+; A check build whose /DIR got lost must never land in a real install (2026-12-02 it did: a scratch script dropped the switch).
+DefaultDirName={%TEMP}\hell-harvest-check-build
+UsePreviousAppDir=no
+#else
 DefaultDirName={localappdata}\Programs\Hell Harvest
 UsePreviousAppDir=yes
+#endif
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -41,7 +55,7 @@ OutputBaseFilename=Hell_Harvest_Setup_v{#AppVersion}
 CloseApplications=yes
 RestartApplications=no
 #ifndef TEST_BUILD
-AppMutex=Global\TwitchDropsSentinel_v3_Mutex
+AppMutex=Global\HellHarvest_Mutex,Global\TwitchDropsSentinel_v3_Mutex
 #endif
 
 [Languages]
@@ -64,8 +78,8 @@ russian.MigrateNote=Файлы копируются: старая папка о�
 english.MigrateNote=Files are copied: the old folder stays as it is. Close the old copy of the app while setup runs.
 russian.MigratePick=Выберите папку со старой копией Hell Harvest (раньше Twitch Drops Sentinel)
 english.MigratePick=Pick the folder with the old copy of Hell Harvest (formerly Twitch Drops Sentinel)
-russian.MigrateBadFolder=В этой папке нет TwitchDropsSentinel.exe и config.json. Выберите папку, куда вы распаковали ZIP-архив.
-english.MigrateBadFolder=This folder has no TwitchDropsSentinel.exe and config.json. Pick the folder where you unpacked the ZIP.
+russian.MigrateBadFolder=В этой папке нет config.json и программы (HellHarvest.exe или TwitchDropsSentinel.exe). Выберите папку, куда вы распаковали ZIP-архив.
+english.MigrateBadFolder=This folder has no config.json and no app exe (HellHarvest.exe or TwitchDropsSentinel.exe). Pick the folder where you unpacked the ZIP.
 russian.DirNoAccess=Нет прав на запись в папку:%n%1%n%nУстановка идёт без прав администратора. Выберите папку в своём профиле, например:%n%2
 english.DirNoAccess=You cannot write to this folder:%n%1%n%nSetup runs without administrator rights. Pick a folder in your own profile, for example:%n%2
 russian.DirProtected=Папка защищена Windows:%n%1%n%nПрограмма работает без прав администратора и не сможет писать туда свои настройки и журнал, поэтому не запустится. Выберите папку в своём профиле, например:%n%2
@@ -95,8 +109,13 @@ Source: "{#SourceDir}\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist u
 Source: "{#SourceDir}\Trophies.md"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Check: not WizardNoIcons
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
+; The same AUMID as the running window, so a pinned shortcut groups with it on the taskbar.
+; Not in the check build: /NOICONS does not skip these (the group page is disabled), so the check's install would take over
+; the real install's "Hell Harvest.lnk" and its uninstall would delete it.
+#ifndef TEST_BUILD
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; AppUserModelID: "{#AppUserModelID}"; Check: not WizardNoIcons
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
+#endif
 
 [Run]
 ; Node.js is needed by Giveaways and Steam IDLE. winget runs in a visible console (the window stays open when it fails);
@@ -116,6 +135,10 @@ Type: files; Name: "{autodesktop}\Twitch Drops Sentinel.lnk"
 ; Leftovers of the built-in updater: a pending .update would replace the new exe with the old one at the next start.
 Type: files; Name: "{app}\TwitchDropsSentinel.update"
 Type: files; Name: "{app}\TwitchDropsSentinel.exe.old"
+Type: files; Name: "{app}\HellHarvest.update"
+Type: files; Name: "{app}\HellHarvest.exe.old"
+; The exe of 4.4.7 and older: its autostart value moves to {#AppExe} in MigrateAutostart, its shortcuts are rewritten by [Icons].
+Type: files; Name: "{app}\{#LegacyExe}"
 Type: filesandordirs; Name: "{app}\_staging"
 ; Program folders that are replaced as a whole (the bundle has hashed file names, bytecode caches go stale).
 Type: filesandordirs; Name: "{app}\dist"
@@ -134,6 +157,10 @@ Type: filesandordirs; Name: "{app}\core\lang"
 Type: files; Name: "{app}\core\*.py"
 Type: files; Name: "{app}\TwitchDropsSentinel.update"
 Type: files; Name: "{app}\TwitchDropsSentinel.exe.old"
+Type: files; Name: "{app}\HellHarvest.update"
+Type: files; Name: "{app}\HellHarvest.exe.old"
+Type: files; Name: "{app}\{#LegacyExe}"
+Type: files; Name: "{app}\uninstall-ids.txt"
 Type: filesandordirs; Name: "{app}\giveaways_engine\node_modules"
 Type: filesandordirs; Name: "{app}\giveaways_engine\dist"
 Type: filesandordirs; Name: "{app}\giveaways_engine\src"
@@ -149,13 +176,22 @@ Type: files; Name: "{app}\core\sentinel_service.log*"
 
 [Registry]
 ; The app registers hellharvest:// for the current user when it starts (a click on its problem toast opens the health center); remove it with the app.
+; Not in the check build either: its uninstall would remove the scheme of the real install.
+#ifndef TEST_BUILD
 Root: HKCU; Subkey: "Software\Classes\hellharvest"; ValueType: none; Flags: uninsdeletekey
+#endif
 
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-  RunValue = 'TwitchDropsSentinel';
-  SchedulerTask = 'FreeGamesClaimerStudio';
+  { the enabled/disabled state Task Manager keeps for each Run value }
+  ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+  RunValue = 'HellHarvest';
+  LegacyRunValue = 'TwitchDropsSentinel';
+  SchedulerTask = 'HellHarvestGiveaways';
+  LegacySchedulerTask = 'FreeGamesClaimerStudio';
+  { next to this uninstaller: it removes the new names too, so the app may use them (an uninstaller of 4.4.7 and older knows only the old ones) }
+  IdsMarker = 'uninstall-ids.txt';
 
 var
   DeleteUserData: Boolean;
@@ -218,7 +254,8 @@ end;
 
 function IsOldCopy(const Dir: String): Boolean;
 begin
-  Result := (Dir <> '') and FileExists(AddBackslash(Dir) + '{#AppExe}') and FileExists(AddBackslash(Dir) + 'config.json');
+  Result := (Dir <> '') and (FileExists(AddBackslash(Dir) + '{#AppExe}') or FileExists(AddBackslash(Dir) + '{#LegacyExe}'))
+    and FileExists(AddBackslash(Dir) + 'config.json');
 end;
 
 { '' when the folder can be used as the source, else the name of the custom message that says why not. }
@@ -688,13 +725,85 @@ begin
     Log('Node.js is missing; a silent setup installs it only with /INSTALLNODE=1 and winget present');
 end;
 
+{ Command with this folder's old exe replaced by the new one (arguments kept), or '' when it does not start the old exe here. }
+function RepointCommand(const Command: String): String;
+var
+  Legacy: String;
+  P: Integer;
+begin
+  Result := '';
+  Legacy := AddBackslash(ExpandConstant('{app}')) + '{#LegacyExe}';
+  P := Pos(Lowercase(Legacy), Lowercase(Command));
+  if P = 0 then
+    Exit;
+  Result := Command;
+  Delete(Result, P, Length(Legacy));
+  Insert(AddBackslash(ExpandConstant('{app}')) + '{#AppExe}', Result, P);
+end;
+
+{ The autostart value of 4.4.7 and older moves to the new name with its enabled state; only when it starts this folder's old exe.
+  When the new name already starts another copy, this folder keeps its autostart under the old name, re-pointed to the new exe. }
+procedure MigrateAutostart;
+var
+  Command, NewCommand, Current: String;
+  State: AnsiString;
+  HasCurrent: Boolean;
+begin
+  HasCurrent := RegQueryStringValue(HKCU, RunKey, RunValue, Current);
+  if HasCurrent and (RepointCommand(Current) <> '') then
+  begin
+    Current := RepointCommand(Current);
+    if RegWriteStringValue(HKCU, RunKey, RunValue, Current) then
+      Log('Autostart value ' + RunValue + ' re-pointed to {#AppExe}')
+    else
+      Log('Could not re-point the autostart value ' + RunValue);
+  end;
+  if not RegQueryStringValue(HKCU, RunKey, LegacyRunValue, Command) then
+    Exit;
+  NewCommand := RepointCommand(Command);
+  if NewCommand = '' then
+  begin
+    Log('Autostart value ' + LegacyRunValue + ' starts another copy, left as is: ' + Command);
+    Exit;
+  end;
+  if HasCurrent and (Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Current)) = 0) then
+  begin
+    if RegWriteStringValue(HKCU, RunKey, LegacyRunValue, NewCommand) then
+      Log('Autostart value ' + RunValue + ' starts another copy; ' + LegacyRunValue + ' kept and re-pointed: ' + NewCommand)
+    else
+      Log('Could not re-point the autostart value ' + LegacyRunValue);
+    Exit;
+  end;
+  if not HasCurrent then
+  begin
+    if not RegWriteStringValue(HKCU, RunKey, RunValue, NewCommand) then
+    begin
+      Log('Could not write the autostart value ' + RunValue + '; the old one is kept');
+      Exit;
+    end;
+    if RegQueryBinaryValue(HKCU, ApprovedKey, LegacyRunValue, State) then
+      if not RegWriteBinaryValue(HKCU, ApprovedKey, RunValue, State) then
+        Log('Could not copy the autostart state to ' + RunValue);
+  end;
+  if not RegDeleteValue(HKCU, RunKey, LegacyRunValue) then
+    Log('Could not remove the autostart value ' + LegacyRunValue);
+  if RegValueExists(HKCU, ApprovedKey, LegacyRunValue) then
+    RegDeleteValue(HKCU, ApprovedKey, LegacyRunValue);
+  Log('Autostart value ' + LegacyRunValue + ' moved to ' + RunValue + ': ' + NewCommand);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   { before the program files go in: the template config.json is written only when none exists }
   if CurStep = ssInstall then
     RunMigration
   else if CurStep = ssPostInstall then
+  begin
+    MigrateAutostart;
+    if not SaveStringToFile(AddBackslash(ExpandConstant('{app}')) + IdsMarker, '2', False) then
+      Log('Could not write ' + IdsMarker + '; the app keeps the old autostart and task names');
     LogNodeState;
+  end;
 end;
 
 function InitializeUninstall: Boolean;
@@ -713,23 +822,31 @@ begin
   end;
 end;
 
-procedure RemoveOwnAutostart;
+procedure RemoveAutostartValue(const Name: String);
 var
   Command: String;
 begin
   { only the app's own value, and only when it points into this install folder }
-  if RegQueryStringValue(HKCU, RunKey, RunValue, Command) then
+  if RegQueryStringValue(HKCU, RunKey, Name, Command) then
   begin
     if Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Command)) > 0 then
     begin
-      if RegDeleteValue(HKCU, RunKey, RunValue) then
-        Log('Removed autostart value ' + RunValue)
+      if RegDeleteValue(HKCU, RunKey, Name) then
+        Log('Removed autostart value ' + Name)
       else
-        Log('Could not remove autostart value ' + RunValue);
+        Log('Could not remove autostart value ' + Name);
+      if RegValueExists(HKCU, ApprovedKey, Name) then
+        RegDeleteValue(HKCU, ApprovedKey, Name);
     end
     else
       Log('Autostart value points elsewhere, left as is: ' + Command);
   end;
+end;
+
+procedure RemoveOwnAutostart;
+begin
+  RemoveAutostartValue(RunValue);
+  RemoveAutostartValue(LegacyRunValue);
 end;
 
 procedure RemoveOwnSchedulerTask;
@@ -738,11 +855,11 @@ var
   ResultCode: Integer;
 begin
   { the giveaways schedule is a Task Scheduler task whose action points into the install folder. Its name is
-    SchedulerTask plus a hash of the install folder (3.7.0 and older: SchedulerTask alone, shared by every install),
-    so every task of that family is checked and only those pointing here are removed }
+    SchedulerTask plus a hash of the install folder (4.4.7 and older: LegacySchedulerTask plus the hash; 3.7.0 and older:
+    LegacySchedulerTask alone, shared by every install), so every task of both families is checked and only those pointing here are removed }
   Root := AddBackslash(ExpandConstant('{app}'));
   StringChangeEx(Root, '''', '''''', True);
-  Script := 'foreach ($t in @(Get-ScheduledTask -TaskName ''' + SchedulerTask + '*'' -ErrorAction SilentlyContinue)) { ' +
+  Script := 'foreach ($t in @(Get-ScheduledTask -TaskName ''' + SchedulerTask + '*'',''' + LegacySchedulerTask + '*'' -ErrorAction SilentlyContinue)) { ' +
     '$hit = $false; foreach ($a in $t.Actions) { ' +
     'if ((([string]$a.Execute + '' '' + [string]$a.Arguments).IndexOf(''' + Root + ''', [StringComparison]::OrdinalIgnoreCase)) -ge 0) { $hit = $true } } ' +
     'if ($hit) { Unregister-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Confirm:$false } }';

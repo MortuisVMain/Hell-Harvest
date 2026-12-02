@@ -14,7 +14,7 @@ from unittest import mock
 
 import startup_copies as sc
 
-THIS_TASK = "FreeGamesClaimerStudio-aaaa1111"
+THIS_TASK = "HellHarvestGiveaways-aaaa1111"
 LNK_BYTES = b"\x4c\x00\x00\x00lnk-bytes"
 
 
@@ -167,7 +167,7 @@ class RunValues(Base):
                 ("HKCU", self.run_key, "Launcher", f'"C:\\Tools\\launcher.exe" --open "{self.old_exe}"')]
         found = self.scan(self.backend(runs=runs))["findings"]
         self.assertEqual({f["name"] for f in found}, {"Whatever", "Old v2"})
-        self.assertFalse(any(f["ownsAutostart"] for f in found), "only the TwitchDropsSentinel value owns the autostart")
+        self.assertFalse(any(f["ownsAutostart"] for f in found), "only the HellHarvest and TwitchDropsSentinel values own the autostart")
 
     def test_runonce_is_included_and_hklm_is_read_only(self):
         runs = [("HKCU", self.run_key.replace("Run", "RunOnce"), "Once", self.cmd(self.old_exe)),
@@ -673,6 +673,39 @@ class Restore(Base):
         with self.assertRaises(sc.Refusal):
             m.restore(ids[-1])
         self.assertNotIn("register_task", [c[0] for c in b.calls], "an existing task is never overwritten")
+
+
+class BothGenerationsOfNames(Base):
+    """ADR 007: copies from before and after the rename are recognised under either exe, Run value and task name."""
+
+    def test_new_exe_and_run_value_of_another_copy_own_the_autostart(self):
+        new_exe = self.old / "HellHarvest.exe"
+        new_exe.write_bytes(b"MZ")
+        b = self.backend(runs=[("HKCU", self.run_key, "HellHarvest", self.cmd(str(new_exe)))])
+        found = self.scan(b)["findings"]
+        self.assertEqual([(f["kind"], f["name"], f["ownsAutostart"]) for f in found], [("run_value", "HellHarvest", True)])
+
+    def test_both_exe_names_are_found_as_processes(self):
+        new_exe = str(self.old / "HellHarvest.exe")
+        procs = [(10, self.old_exe), (11, new_exe), (12, str(self.project / "HellHarvest.exe"))]
+        found = self.scan(self.backend(procs=procs))["findings"]
+        self.assertEqual(sorted((f["pid"], f["name"]) for f in found), [(10, "TwitchDropsSentinel.exe"), (11, "HellHarvest.exe")])
+
+    def test_all_task_name_forms_of_other_copies_are_found(self):
+        arg = f'/c ""node.exe" "{self.old}\\giveaways_engine\\runner.js""'
+        mine = f'/c ""node.exe" "{self.project}\\giveaways_engine\\runner.js""'
+        names = ["HellHarvestGiveaways-bbbb2222", "FreeGamesClaimerStudio-cccc3333", "FreeGamesClaimerStudio"]
+        tasks = [{"name": n, "execute": "conhost.exe", "arguments": arg} for n in names]
+        tasks += [{"name": THIS_TASK, "execute": "conhost.exe", "arguments": mine},
+                  {"name": "FreeGamesClaimerStudio-aaaa1111", "execute": "conhost.exe", "arguments": mine}]
+        found = {f["name"] for f in self.scan(self.backend(tasks=tasks))["findings"]}
+        self.assertEqual(found, set(names))
+
+    def test_task_names_are_validated_for_both_prefixes(self):
+        for name in ("HellHarvestGiveaways-bbbb2222", "HellHarvestGiveaways", "FreeGamesClaimerStudio", "FreeGamesClaimerStudio-bbbb2222"):
+            self.assertTrue(sc._TASK_NAME_RE.fullmatch(name), name)
+        for name in ("HellHarvestGiveaways-b b", "Other-bbbb2222", "HellHarvestGiveawaysX/y"):
+            self.assertFalse(sc._TASK_NAME_RE.fullmatch(name), name)
 
 
 if __name__ == "__main__":

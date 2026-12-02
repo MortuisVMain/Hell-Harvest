@@ -786,7 +786,7 @@ export const GiveawaysView: React.FC<GiveawaysViewProps> = ({
         <div className="titanium-island" style={{ display: 'flex', flexDirection: 'column', maxHeight: '100%', minHeight: 0, overflow: 'hidden', gap: '8px' }}>
           <div className="engraved-header" style={{ marginBottom: 0, flexShrink: 0, flexWrap: 'wrap', rowGap: '4px' }}>
             <span className="tag">
-              <span className="led-dot"></span> <span title="Планировщик задач Windows: FreeGamesClaimerStudio">ПЛАНИРОВЩИК</span>
+              <span className="led-dot"></span> <span title="Планировщик задач Windows: HellHarvestGiveaways">ПЛАНИРОВЩИК</span>
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               <button 

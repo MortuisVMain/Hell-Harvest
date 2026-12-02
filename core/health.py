@@ -26,6 +26,8 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
+from app_ids import LEGACY_RUN_VALUE, RUN_VALUE, exe_path
+
 logger = logging.getLogger("sentinel.health")
 
 AREAS = ("twitch", "steam", "giveaways", "network", "updates", "settings", "system")
@@ -40,7 +42,7 @@ DISK_WARN_BYTES = 5 * 1024 ** 3
 LOGS_WARN_BYTES = 200 * 1024 * 1024
 LOG_TAIL_BYTES = 512 * 1024
 LOG_ERRORS_SHOWN = 5
-AUTOSTART_VALUE = "TwitchDropsSentinel"
+AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE = RUN_VALUE, LEGACY_RUN_VALUE
 NET_TARGETS = (
     ("net_twitch", "https://www.twitch.tv", "twitch.tv"),
     ("net_gql", "https://gql.twitch.tv", "gql.twitch.tv"),
@@ -167,8 +169,13 @@ def read_autostart() -> tuple[bool, str]:
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ) as key:
-            value, _kind = winreg.QueryValueEx(key, AUTOSTART_VALUE)
-            return True, str(value)
+            for name in (AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE):
+                try:
+                    value, _kind = winreg.QueryValueEx(key, name)
+                    return True, str(value)
+                except FileNotFoundError:
+                    continue
+        return False, ""
     except FileNotFoundError:
         return False, ""
 
@@ -413,8 +420,9 @@ def _path_exists(path: Path) -> bool:
 async def check_updates_pending(ctx: HealthContext) -> list[dict]:
     t = lambda ru, en: _t(ctx.lang, ru, en)
     title = t("Обновление применено до конца", "Update fully applied")
-    if await asyncio.to_thread(_path_exists, ctx.project_dir / "TwitchDropsSentinel.update"):
-        return [row("updates_pending", "updates", "warn", title, t("Рядом с программой лежит неприменённый файл TwitchDropsSentinel.update.", "An unapplied TwitchDropsSentinel.update file sits next to the app."),
+    pending = [await asyncio.to_thread(_path_exists, ctx.project_dir / name) for name in ("HellHarvest.update", "TwitchDropsSentinel.update")]
+    if any(pending):
+        return [row("updates_pending", "updates", "warn", title, t("Рядом с программой лежит неприменённый файл HellHarvest.update.", "An unapplied HellHarvest.update file sits next to the app."),
                     t("Полностью закройте приложение (в том числе из трея) и запустите снова: файл применится при старте.", "Close the app completely (also from the tray) and start it again: the file is applied at the start."))]
     return [row("updates_pending", "updates", "ok", title, t("Застрявших обновлений нет.", "No stuck update."))]
 
@@ -487,9 +495,7 @@ def _points_here(command: str, project_dir: Path) -> bool:
 
 def _autostart_target(project_dir: Path) -> Path:
     """The program autostart would start for this copy (the same choice service_system.set_autostart_status makes)."""
-    exe = project_dir / "TwitchDropsSentinel.exe"
-    published = project_dir / "desktop" / "publish" / "TwitchDropsSentinel.exe"
-    return published if not exe.exists() and published.exists() else exe
+    return exe_path(project_dir, publish_fallback=True)
 
 
 async def check_autostart(ctx: HealthContext) -> list[dict]:

@@ -23,26 +23,30 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
+import app_ids
 from atomic_json import atomic_write_json
 
 logger = logging.getLogger("SentinelService")
 
 CLOSE_GRACE_SECONDS = 3.0
 _CLOSE_POLL_SECONDS = 0.25
-EXE_NAME = "TwitchDropsSentinel.exe"
-AUTOSTART_VALUE = "TwitchDropsSentinel"
+EXE_NAME, LEGACY_EXE_NAME = app_ids.EXE_NAME, app_ids.LEGACY_EXE_NAME
+EXE_NAMES = (EXE_NAME, LEGACY_EXE_NAME)
+AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE = app_ids.RUN_VALUE, app_ids.LEGACY_RUN_VALUE
+AUTOSTART_VALUES = (AUTOSTART_VALUE, LEGACY_AUTOSTART_VALUE)
 RUN_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUNONCE_SUBKEY = r"Software\Microsoft\Windows\CurrentVersion\RunOnce"
-TASK_PREFIX = "FreeGamesClaimerStudio"
+TASK_PREFIX, LEGACY_TASK_PREFIX = app_ids.TASK_PREFIX, app_ids.LEGACY_TASK_PREFIX  # the legacy one is also the bare name of 3.7.0
+TASK_PREFIXES = (TASK_PREFIX, LEGACY_TASK_PREFIX)
 AUTO_CLEAN_KINDS = ("run_value", "startup_link", "scheduler_task")
 
-_OUR_NAME_RE = re.compile(rf'{re.escape(EXE_NAME)}|start_sentinel[^\\/"<>|?*]*\.bat', re.IGNORECASE)
+_OUR_NAME_RE = re.compile(rf'{"|".join(re.escape(n) for n in EXE_NAMES)}|start_sentinel[^\\/"<>|?*]*\.bat', re.IGNORECASE)
 _ABSOLUTE_RE = re.compile(r"(?:[A-Za-z]:[\\/]|\\\\)")
 _BARE_COMMAND_RE = re.compile(r'[^"<>|?*]*?\.(?:exe|bat|cmd)(?=\s|$)', re.IGNORECASE)
 _CMD_SWITCH_RE = re.compile(r"\s*(?:/[sqeav]\s+)*/[ck]\s*", re.IGNORECASE)
 _RUNNER_RE = re.compile(r'"([^"]*runner\.js)"', re.IGNORECASE)
 _VERSION_RE = re.compile(r'__version__\s*=\s*["\']([^"\']+)["\']')
-_TASK_NAME_RE = re.compile(rf"{TASK_PREFIX}(-[A-Za-z0-9]+)?")
+_TASK_NAME_RE = re.compile(rf"(?:{'|'.join(TASK_PREFIXES)})(-[A-Za-z0-9]+)?")
 _TASK_PATH_RE = re.compile(r"\\(?:(?!\.+\\)[A-Za-z0-9 _.-]+\\)*")
 _VALUE_NAME_RE = re.compile(r"[^\\\x00-\x1f]{1,255}")
 _NO_WINDOW = 0x08000000
@@ -198,7 +202,7 @@ def scan(backend: Backend, project_dir: Path, this_task: str, own_pid: Optional[
         location = f"{hive}\\{subkey}"
         is_user_run = hive == "HKCU" and subkey == RUN_SUBKEY
         findings.append(_finding(backend, "hklm_run" if hive == "HKLM" else "run_value", name, target, copy_dir, location,
-                                 removable=hive == "HKCU", owns_autostart=is_user_run and name == AUTOSTART_VALUE))
+                                 removable=hive == "HKCU", owns_autostart=is_user_run and name in AUTOSTART_VALUES))
 
     for lnk, command in backend.startup_links():
         target = extract_target(command)
@@ -208,7 +212,7 @@ def scan(backend: Backend, project_dir: Path, this_task: str, own_pid: Optional[
 
     for task in backend.scheduled_tasks():
         name = str(task.get("name") or "")
-        if name.casefold() == this_task.casefold() or not (name.casefold() == TASK_PREFIX.casefold() or name.casefold().startswith(TASK_PREFIX.casefold() + "-")):
+        if name.casefold() == this_task.casefold() or not any(name.casefold() == prefix.casefold() or name.casefold().startswith(prefix.casefold() + "-") for prefix in TASK_PREFIXES):
             continue
         runner, copy_dir = _task_runner(task)
         if copy_dir is not None and norm(copy_dir) in mine:
@@ -218,11 +222,11 @@ def scan(backend: Backend, project_dir: Path, this_task: str, own_pid: Optional[
                                  removable=copy_dir is not None, task_path=task_path))
 
     for pid, exe, created in backend.processes():
-        if pid == own_pid or Path(exe).name.casefold() != EXE_NAME.casefold():
+        if pid == own_pid or Path(exe).name.casefold() not in {n.casefold() for n in EXE_NAMES}:
             continue
         copy_dir = _other_copy_dir(Path(exe).parent, mine)
         if copy_dir is not None:
-            findings.append(_finding(backend, "process", EXE_NAME, exe, copy_dir, f"pid {pid}", removable=False, closable=True, pid=pid, started_at=created))
+            findings.append(_finding(backend, "process", Path(exe).name, exe, copy_dir, f"pid {pid}", removable=False, closable=True, pid=pid, started_at=created))
 
     owners = [f for f in findings if f["ownsAutostart"]]
     result["autostartOwner"] = owners[0] if owners else None
@@ -624,7 +628,7 @@ class SystemBackend(Backend):
         if sys.platform != "win32":
             return []
         out = _powershell(
-            f"Get-ScheduledTask | Where-Object {{ $_.TaskName -like '{TASK_PREFIX}*' }} | ForEach-Object {{ $a = $_.Actions | Select-Object -First 1; "
+            f"Get-ScheduledTask | Where-Object {{ $_.TaskName -like '{TASK_PREFIX}*' -or $_.TaskName -like '{LEGACY_TASK_PREFIX}*' }} | ForEach-Object {{ $a = $_.Actions | Select-Object -First 1; "
             "[pscustomobject]@{ name = $_.TaskName; path = $_.TaskPath; execute = $a.Execute; arguments = $a.Arguments } } | ConvertTo-Json -Compress")
         return _json_list(out)
 
@@ -643,7 +647,7 @@ class SystemBackend(Backend):
         found = []
         for proc in psutil.process_iter(["pid", "name", "exe", "create_time"]):
             try:
-                if (proc.info["name"] or "").casefold() == EXE_NAME.casefold() and proc.info["exe"]:
+                if (proc.info["name"] or "").casefold() in {n.casefold() for n in EXE_NAMES} and proc.info["exe"]:
                     found.append((proc.info["pid"], proc.info["exe"], proc.info["create_time"]))
             except psutil.Error as exc:
                 logger.debug("Skipped a process while listing copies: %s", exc)

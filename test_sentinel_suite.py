@@ -3,7 +3,7 @@ Hell Harvest v3.0 — Comprehensive Verification Suite
 Mortuis_V_Studio
 
 Validates:
-1. Monolithic TwitchDropsSentinel.exe artifact integrity
+1. Monolithic HellHarvest.exe artifact integrity
 2. Frontend singlefile bundle dist/index.html
 3. Preserved cookies.jar Twitch authentication session
 4. Core Microservice REST API (GET /api/state, POST /api/settings)
@@ -194,17 +194,17 @@ def assert_live_data_untouched():
 
 def test_artifacts():
     print("[1/10] Testing Binary & Bundle Artifacts...")
-    exe_path = WORKSPACE / "TwitchDropsSentinel.exe"
+    exe_path = WORKSPACE / "HellHarvest.exe"
     dist_html = WORKSPACE / "dist" / "index.html"
     app_ico = WORKSPACE / "assets" / "app.ico"
     cookies_jar = WORKSPACE / "core" / "cookies.jar"  # existence check only
 
     if NO_USER_DATA and not exe_path.exists():
-        print("      SKIP: TwitchDropsSentinel.exe is built later in the pipeline, not present in a fresh checkout")
+        print("      SKIP: HellHarvest.exe is built later in the pipeline, not present in a fresh checkout")
     else:
         assert exe_path.exists(), f"EXE missing: {exe_path}"
         exe_size_mb = exe_path.stat().st_size / (1024 * 1024)
-        print(f"      TwitchDropsSentinel.exe size: {exe_size_mb:.2f} MB")
+        print(f"      HellHarvest.exe size: {exe_size_mb:.2f} MB")
         assert exe_size_mb > 50, "EXE size too small for standalone publish!"
 
     assert dist_html.exists(), "dist/index.html missing!"
@@ -744,7 +744,7 @@ def test_giveaways_hub_integration():
 
     # Scheduler test
     sched = state["scheduler"]
-    assert "taskName" in sched and "FreeGamesClaimerStudio" in sched["taskName"]
+    assert "taskName" in sched and "HellHarvestGiveaways" in sched["taskName"]
     assert "state" in sched
 
     # Frontend bundle test - verify giveaways in bundle
@@ -819,7 +819,7 @@ def test_argon_public_hardening_and_resilience():
     print("[23/23] Testing Argon Public Release Hardening & Host Resilience...")
     # 1. Mutex and Single-Instance in C#
     program_cs = (WORKSPACE / "desktop" / "Program.cs").read_text(encoding="utf-8")
-    assert "TwitchDropsSentinel_v3_Mutex" in program_cs, "Program.cs must register single instance mutex"
+    assert "new InstanceMutexes(AppIds.MutexName, AppIds.LegacyMutexName)" in program_cs, "Program.cs must register both single instance mutexes"
     assert "WM_SENTINEL_SHOW_V3_0" in program_cs, "Program.cs must register WM_SENTINEL_SHOW message"
     assert "PostMessage(HWND_BROADCAST" in program_cs, "Program.cs must broadcast wake up message on duplicate launch"
 
@@ -3336,6 +3336,9 @@ class _FakeTaskScheduler:
                 return self.hung_proc
             if self.query_broken:
                 return self._Proc(b"", 1)
+            if "'FreeGamesClaimerStudio-" in script:  # the old name of this install: none in these checks
+                return self._Proc(json.dumps({"exists": False, "state": "Unknown", "lastRun": None, "nextRun": None,
+                                              "lastResult": None, "daysOfWeek": None}).encode(), 0)
             if "'FreeGamesClaimerStudio'" in script:
                 found = self.legacy is not None
                 info = {"exists": found, "state": "Ready" if found else "Unknown", "lastRun": None, "nextRun": None,
@@ -3492,7 +3495,7 @@ def test_scheduler_task_name_is_unique_per_install_and_the_legacy_task_moves():
 
     # Different folders, different names; the same folder in another letter case, the same name
     first, second = gc.install_task_name(Path(r"C:\Apps\Sentinel")), gc.install_task_name(Path(r"D:\Sentinel copy"))
-    assert first != second and first.startswith("FreeGamesClaimerStudio-") and second.startswith("FreeGamesClaimerStudio-"), (first, second)
+    assert first != second and first.startswith("HellHarvestGiveaways-") and second.startswith("HellHarvestGiveaways-"), (first, second)
     assert gc.install_task_name(Path(r"c:\apps\SENTINEL")) == first
     assert gc.TASK_NAME == gc.install_task_name(gc.PROJECT_DIR) and gc.TASK_NAME != gc.LEGACY_TASK_NAME
 
@@ -3560,7 +3563,7 @@ def test_scheduler_task_name_is_unique_per_install_and_the_legacy_task_moves():
             os.environ["FGC_PATH"] = original_fgc_path
 
     # Uninstall removes every task of the family that points into its folder, the legacy name included
-    iss = (WORKSPACE / "installer" / "TwitchDropsSentinel.iss").read_text(encoding="utf-8")
+    iss = (WORKSPACE / "installer" / "HellHarvest.iss").read_text(encoding="utf-8")
     remove = iss[iss.index("procedure RemoveOwnSchedulerTask"):iss.index("procedure DeleteByMask")]
     assert "SchedulerTask + '*''" in remove and "-TaskName $t.TaskName -TaskPath $t.TaskPath" in remove, remove
 
@@ -5918,7 +5921,7 @@ def test_dimmer_logic_and_shell_use_it():
     assert "explicitRefresh && !_isBlackout && monitors.Count > 0" in form, "review 5: no master recount during a blackout"
     assert "_blackoutMute.Exit(" in form.split("private void ShutdownBackend()", 1)[1][:900], "review 6: closing returns the sound directly"
     assert "NavigateToString(html)" not in form and "TwitchDropsSentinel_ui" in form, "fallback page: a mapped host, never an opaque origin"
-    csproj = (WORKSPACE / "desktop" / "TwitchDropsSentinel.csproj").read_text(encoding="utf-8")
+    csproj = (WORKSPACE / "desktop" / "HellHarvest.csproj").read_text(encoding="utf-8")
     assert r'EmbeddedResource Include="..\dist\index.html"' in csproj, "the fallback page is embedded"
     assert form.count("BrightnessReading.Resolve(") >= 2, "C10: both the DDC and the WMI branch resolve through BrightnessReading"
     assert "GetHardwareMonitors(bool explicitRefresh = false)" in form
@@ -8630,14 +8633,28 @@ def test_other_copies_cleanup_unit_tests_and_service_wiring():
         assert res.returncode == 0, (res.stdout + res.stderr)[-1500:]
         assert "ALL START CONFLICT CHECKS PASSED" in res.stdout, res.stdout[-800:]
         print("      Start-conflict logic check (dotnet run): PASS [OK]")
+        # the rename migration of docs/adr/007-rename-internal-ids.md: exe hand-off, Run value, shortcuts, both mutexes
+        out_dir = Path(tempfile.mkdtemp(prefix="legacy_ids_check_", dir=SANDBOX))
+        proj = WORKSPACE / "tools" / "legacy_ids_check" / "LegacyIdsCheck.csproj"
+        res = subprocess.run(
+            ["dotnet", "run", "--project", str(proj), "-c", "Release", "-o", str(out_dir / "bin"),
+             f"-p:BaseIntermediateOutputPath={out_dir / 'obj'}{os.sep}", f"-p:MSBuildProjectExtensionsPath={out_dir / 'obj'}{os.sep}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        shutil.rmtree(out_dir, ignore_errors=True)
+        assert res.returncode == 0, (res.stdout + res.stderr)[-1500:]
+        assert "ALL LEGACY ID CHECKS PASSED" in res.stdout, res.stdout[-800:]
+        print("      Rename migration check (dotnet run): PASS [OK]")
     program = (WORKSPACE / "desktop" / "Program.cs").read_text(encoding="utf-8")
     start = program.split("public static void Main", 1)[1]
     assert "!isNewInstance && !TryReplaceOlderCopy()" in start and "PostMessage(HWND_BROADCAST, WM_SENTINEL_SHOW" in start, "a refused start still wakes the running copy unless it replaced it"
     assert "StartConflict.Resolve(" in program and "StartConflict.CloseVerified(" in program and "Kill(entireProcessTree: true)" in program, "the shell uses the tested logic"
     assert "WM_CLOSE" in program and ".CloseMainWindow()" not in program, "the polite close reaches hidden windows too (a tray copy has no main window)"
     assert start.index("ApplicationConfiguration.Initialize()") < start.index("TryReplaceOlderCopy()"), "visual styles and DPI are set up before the question is shown"
+    assert start.index("HandOffFromLegacyExe(args)") < start.index("new InstanceMutexes("), "the old-name exe hands over before it takes any mutex"
+    assert start.index("StartLegacyCleanup()") < start.index("Application.Run("), "the clean-up of the old names starts with the window"
+    assert "LegacyMigration.Run(dir, new CurrentUserRunStore(), new UserShortcutStore()" in program, "the shell uses the tested migration"
     assert "MessageBoxDefaultButton.Button2" in program, "the question defaults to No"
-    assert "StartConflict.AcquireAfter(_singleInstanceMutex" in program, "the mutex is taken over after the old copy is gone"
+    assert "_instance.TryAcquireAll(StartConflict.MutexWait)" in program, "both mutexes are taken over after the old copy is gone"
     print("      Program.cs uses the start-conflict logic: PASS [OK]")
 
 
@@ -8849,25 +8866,39 @@ def test_health_center_is_wired():
 
 def test_installer_script_keeps_its_promises():
     print("[installer] Inno Setup script: per-user, fixed AppId, mutex, both languages, data kept, no launcher...")
-    iss = (WORKSPACE / "installer" / "TwitchDropsSentinel.iss").read_text(encoding="utf-8")
+    iss = (WORKSPACE / "installer" / "HellHarvest.iss").read_text(encoding="utf-8")
     assert not iss.startswith("﻿"), "the script is UTF-8 without a BOM"
     assert "AppId={{18419608-0A2A-4C0A-9B06-78DA6D8F921C}" in iss, "AppId is fixed forever: changing it breaks upgrades"
     assert re.search(r"(?m)^PrivilegesRequired=lowest$", iss), "per-user install"
     assert "PrivilegesRequiredOverridesAllowed" not in iss, "no switching to an all-users install"
     assert r"DefaultDirName={localappdata}\Programs\Hell Harvest" in iss and "UsePreviousAppDir=yes" in iss, "new installs go to Hell Harvest, upgrades stay in their folder"
     assert '#define AppName "Hell Harvest"' in iss and "OutputBaseFilename=Hell_Harvest_Setup_v" in iss
-    assert '#define AppExe "TwitchDropsSentinel.exe"' in iss, "old updaters swap the exe by this name"
+    assert '#define AppExe "HellHarvest.exe"' in iss and '#define LegacyExe "TwitchDropsSentinel.exe"' in iss, "the exe was renamed in docs/adr/007"
+    assert iss.count(r'Type: files; Name: "{app}\{#LegacyExe}"') == 2 and iss.index("[InstallDelete]") < iss.index(r'Name: "{app}\{#LegacyExe}"') < iss.index("[UninstallDelete]"), "upgrade and uninstall remove the old exe"
+    assert 'AppUserModelID: "{#AppUserModelID}"' in iss and '#define AppUserModelID "Mortuis_V_Studio.TwitchDropsSentinel.Luna.v3_1"' in iss, "shortcuts carry the window's AUMID, the one existing pins have"
+    assert "procedure MigrateAutostart" in iss and "RegQueryBinaryValue(HKCU, ApprovedKey, LegacyRunValue, State)" in iss, "the 4.4.x autostart value moves with its enabled state"
+    assert "SaveStringToFile(AddBackslash(ExpandConstant('{app}')) + IdsMarker" in iss and r'Name: "{app}\uninstall-ids.txt"' in iss, "the uninstaller marker is written and removed"
+    assert "RemoveAutostartValue(RunValue);" in iss and "RemoveAutostartValue(LegacyRunValue);" in iss, "uninstall removes the autostart value under both names"
+    assert "LegacySchedulerTask + '*'" in iss and "LegacySchedulerTask = 'FreeGamesClaimerStudio'" in iss and "SchedulerTask = 'HellHarvestGiveaways'" in iss, "uninstall removes the giveaways task under both names"
+    assert re.search(r"#ifdef TEST_BUILD\n(?:;[^\n]*\n)*AppId=\{\{(?!18419608)", iss), "the check build has its own AppId, so the e2e check never touches a real install"
+    assert re.search(r"#ifdef TEST_BUILD\n(?:;[^\n]*\n)*DefaultDirName=\{%TEMP\}", iss), "a check build without /DIR installs under TEMP, never into a real install"
+    assert "refusing to run $What outside the scratch folder" in (WORKSPACE / "tools" / "check_installer.ps1").read_text(encoding="utf-8"), "the e2e check asserts /DIR before every setup run"
+    for shared in (r'Name: "{autoprograms}\{#AppName}"', r'Subkey: "Software\Classes\hellharvest"'):
+        line_at = iss.index(shared)
+        assert iss.rfind("#ifndef TEST_BUILD", 0, line_at) > iss.rfind("#endif", 0, line_at), f"the check build must not create or remove {shared}: a real install shares it"
     assert r'Type: files; Name: "{autoprograms}\Twitch Drops Sentinel.lnk"' in iss and r'Type: files; Name: "{autodesktop}\Twitch Drops Sentinel.lnk"' in iss, "an upgrade deletes the old product-name shortcuts"
     assert iss.index("[InstallDelete]") < iss.index(r'{autoprograms}\Twitch Drops Sentinel.lnk') < iss.index("[UninstallDelete]")
     assert "Запустить_Hell_Harvest.bat" in iss
     assert "UsePreviousAppDir=yes" in iss and "ArchitecturesAllowed=x64compatible" in iss
-    assert r"AppMutex=Global\TwitchDropsSentinel_v3_Mutex" in iss and "#ifndef TEST_BUILD" in iss, "running app is detected unless it is the check build"
+    assert r"AppMutex=Global\HellHarvest_Mutex,Global\TwitchDropsSentinel_v3_Mutex" in iss and "#ifndef TEST_BUILD" in iss, "a running new or 4.4.x app is detected unless it is the check build"
     assert "CloseApplications=yes" in iss
     # an elevated setup could write to Program Files, but the app runs as the user and crash-loops there (seen 2026-11-22)
     assert "function ProtectedDir" in iss and "{commonpf64}" in iss and "{commonpf32}" in iss and "CustomMessage('DirProtected')" in iss
     assert "russian.DirHint=" in iss and "english.DirHint=" in iss and "CustomMessage('DirHint')" in iss, "the folder page must say which folders work"
     program = (WORKSPACE / "desktop" / "Program.cs").read_text(encoding="utf-8")
-    assert r"Global\TwitchDropsSentinel_v3_Mutex" in program, "installer mutex must match the host's single-instance mutex"
+    app_ids_cs = (WORKSPACE / "desktop" / "AppIds.cs").read_text(encoding="utf-8")
+    assert r'MutexName = @"Global\HellHarvest_Mutex"' in app_ids_cs and r'LegacyMutexName = @"Global\TwitchDropsSentinel_v3_Mutex"' in app_ids_cs, "installer mutexes must match the host's"
+    assert "new InstanceMutexes(AppIds.MutexName, AppIds.LegacyMutexName)" in program
     assert 'Name: "russian"' in iss and 'Name: "english"' in iss
     for message in re.findall(r"(?m)^(?:russian|english)\.(\w+)=", iss):
         assert f"russian.{message}=" in iss and f"english.{message}=" in iss, f"custom message {message} must exist in both languages"
@@ -8881,9 +8912,10 @@ def test_installer_script_keeps_its_promises():
     assert "UninstallAskData" in iss
     assert "nowait postinstall skipifsilent" in iss, "no launch after a silent install"
     assert "TwitchDropsSentinel.update" in iss, "a stale pending exe update must not survive an upgrade"
-    assert "RunValue = 'TwitchDropsSentinel'" in iss and "RegDeleteValue" in iss
-    service = src_text(WORKSPACE / "core" / "sentinel_service.py")
-    assert 'winreg.QueryValueEx(key, "TwitchDropsSentinel")' in service, "autostart value name the installer removes"
+    assert "RunValue = 'HellHarvest'" in iss and "LegacyRunValue = 'TwitchDropsSentinel'" in iss and "RegDeleteValue" in iss
+    app_ids_py = src_text(WORKSPACE / "core" / "app_ids.py")
+    assert 'RUN_VALUE = "HellHarvest"' in app_ids_py and 'LEGACY_RUN_VALUE = "TwitchDropsSentinel"' in app_ids_py, "autostart value names the installer removes"
+    assert 'UNINSTALL_IDS_MARKER = "uninstall-ids.txt"' in app_ids_py and 'UninstallIdsMarker = "uninstall-ids.txt"' in app_ids_cs, "one marker name in setup, service and shell"
     # info pages: per-language RTF (ASCII with \\uN escapes, so no BOM is needed) and a checked-by-default "open the guide" box
     for lang in ("ru", "en"):
         for page in ("before", "after"):
