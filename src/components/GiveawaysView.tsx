@@ -157,8 +157,8 @@ export const GiveawaysView: React.FC<GiveawaysViewProps> = ({
       const state = json as GiveawaysStateResponse;
       setLoad(loadOk(state));
       setIsClaiming(state.runner.state === 'running' || state.runner.state === 'aborting');
-      if (state.recentLogs && state.recentLogs.length > 0 && logs.length === 0) {
-        setLogs(state.recentLogs);
+      if (state.recentLogs && state.recentLogs.length > 0) {
+        setLogs((prev) => (prev.length === 0 ? state.recentLogs : prev));
       }
     } catch (e) {
       console.error('Giveaways state: the request failed or the answer is not JSON', e);

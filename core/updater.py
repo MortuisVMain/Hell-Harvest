@@ -896,10 +896,10 @@ class GitHubUpdater:
 
     def _install_update(self, urls_to_try: list[str], expected_sha256: dict[str, str]) -> tuple[bool, str]:
         """expected_sha256 maps every address to the digest its archive must have; the archive is opened only if it matches."""
-        if self._is_updating:
-            return False, "Обновление уже загружается и устанавливается."
-        self._is_updating = True
         with self._lock:
+            if self._is_updating:
+                return False, "Обновление уже загружается и устанавливается."
+            self._is_updating = True
             self._status.update({
             "is_updating": True,
             "stage": "downloading",
@@ -1052,8 +1052,8 @@ class GitHubUpdater:
                 logger.warning("Could not remove the update staging dir %s: %s", staging_dir, cleanup_err, exc_info=True)
             return False, f"Ошибка установки обновления: {e}"
         finally:
-            self._is_updating = False
             with self._lock:
+                self._is_updating = False
                 self._status["is_updating"] = False
 
 UPDATER = GitHubUpdater()

@@ -33,6 +33,16 @@ except ImportError:  # imported as core.game_scanner without core/ on sys.path
 logger = logging.getLogger("TwitchDropsSentinel.GameScanner")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def is_network_path(value: str) -> bool:
+    """True for UNC paths (host/share forms with // or two backslashes, and the extended UNC prefix): touching them leaks NTLM credentials."""
+    s = value.strip().strip("\"'").strip().replace("/", "\\")
+    if s.lower().startswith("\\\\?\\"):
+        return s[4:].lower().startswith("unc\\")
+    return s.startswith("\\\\")
+
+
 DATA_DIR = PROJECT_ROOT / "data"
 INSTALLED_GAMES_FILE = DATA_DIR / "installed_games.json"
 IGNORED_GAMES_FILE = DATA_DIR / "ignored_games.json"
@@ -815,6 +825,10 @@ class GameScanner:
 
         for dir_str in directories:
             if not dir_str or not isinstance(dir_str, str):
+                continue
+
+            if is_network_path(dir_str):
+                logger.warning("Skipping network game directory (not scanned): %s", dir_str)
                 continue
 
             folder_path = Path(dir_str.strip().strip('"')).resolve()

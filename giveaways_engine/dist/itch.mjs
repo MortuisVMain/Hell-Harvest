@@ -5536,6 +5536,30 @@ var writeRunReport = (games, extra = {}) => {
   }
 };
 
+// src/steam_community_parse.js
+var NAMED = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", nbsp: " " };
+var decodeEntities = (text) => text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (whole, dec, hex, name) => {
+  if (name) return NAMED[name.toLowerCase()] ?? whole;
+  const code = dec ? Number(dec) : parseInt(hex, 16);
+  return code > 0 && code <= 1114111 ? String.fromCodePoint(code) : whole;
+});
+
+// src/itch_parse.js
+var SALE_TAG_100 = /<div class="sale_tag">\s*-100%\s*<\/div>/;
+var HREF = /\shref="([^"]*)"/;
+function parseItchSaleCards(html) {
+  const games = [];
+  for (const card of html.split('data-game_id="').slice(1)) {
+    const id = /^(\d+)"/.exec(card)?.[1];
+    if (!id || !SALE_TAG_100.test(card)) continue;
+    const link = new RegExp(String.raw`<a\b[^>]*data-label="game:${id}:title"[^>]*>([^<]*)</a>`).exec(card);
+    const url = link && HREF.exec(link[0])?.[1];
+    if (!url) continue;
+    games.push({ id, url, title: decodeEntities(link[1]).trim() });
+  }
+  return games;
+}
+
 // itch.js
 var isItchPage = (url) => (url.hostname === "itch.io" || url.hostname.endsWith(".itch.io")) && !url.pathname.includes("/login");
 var screenshot = (...a) => resolve(cfg.dir.screenshots, "itch", ...a);
@@ -5553,12 +5577,7 @@ async function main() {
     });
     if (saleRes.ok) {
       const html = await saleRes.text();
-      const regex = /<a class="title game_link"[^>]*href="([^"]+)"[^>]*data-label="game:(\d+):title">([^<]+)<\/a>[\s\S]*?<div class="sale_tag">\s*-100%\s*<\/div>/g;
-      let match;
-      while (match = regex.exec(html)) {
-        const [, href, id, title] = match;
-        candidateGames.push({ id, url: href, title: title.trim() });
-      }
+      candidateGames = parseItchSaleCards(html);
     }
   } catch {
   }

@@ -196,12 +196,18 @@ try {
     const claimBtn = page.locator('.game_area_purchase_game_wrapper:has(.discount_pct:has-text("-100%")) .btn_addtocart').first();
     await claimBtn.click();
 
-    // wait for confirmation on the next page
-    await page.waitForSelector('#add_to_cart_dialog, .game_purchase_action, #account_pulldown', { timeout: 15000 }).catch(_ => { });
-    console.log(pastelGreen(`  >>> Claimed successfully: "${title}"!`));
-    db.data[user][game_id].status = 'claimed';
-    db.data[user][game_id].time = datetime();
-    notify_game.status = 'claimed';
+    // wait for the confirmation modal, then trust only the ownership flag on the re-opened app page
+    await page.waitForSelector('.newmodal, #add_to_cart_dialog', { timeout: 15000 })
+      .catch(err => console.error(`    Confirmation modal did not appear for "${title}": ${err.message.split('\n')[0]}`));
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (await page.locator('.game_area_already_owned').count() > 0) {
+      console.log(pastelGreen(`  >>> Claimed successfully: "${title}"!`));
+      db.data[user][game_id].status = 'claimed';
+      db.data[user][game_id].time = datetime();
+      notify_game.status = 'claimed';
+    } else {
+      console.error(`  !!! Claim not confirmed for "${title}": the app page does not show it in the library`);
+    }
   }
 } catch (error) {
   process.exitCode ||= 1;

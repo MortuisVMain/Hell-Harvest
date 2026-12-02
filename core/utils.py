@@ -146,6 +146,23 @@ def task_wrapper(
     return decorator(afunc)
 
 
+_SPAWNED: set[asyncio.Task] = set()
+
+
+def _spawn_done(task: asyncio.Task) -> None:
+    _SPAWNED.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        logger.error("Background task %s failed: %r", task.get_name(), task.exception(), exc_info=task.exception())
+
+
+def spawn(coro: abc.Coroutine[Any, Any, Any]) -> asyncio.Task:
+    """create_task for fire-and-forget work: the event loop keeps only a weak reference, so hold a strong one until it ends."""
+    task = asyncio.create_task(coro)
+    _SPAWNED.add(task)
+    task.add_done_callback(_spawn_done)
+    return task
+
+
 def invalidate_cache(instance, *attrnames):
     """
     To be used to invalidate `functools.cached_property`.

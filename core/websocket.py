@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import asyncio
 import logging
-from time import time
+from time import monotonic, time
 from contextlib import suppress
 from typing import Any, Literal, TYPE_CHECKING
 
@@ -21,6 +21,7 @@ from utils import (
     format_traceback,
     AwaitableValue,
     ExponentialBackoff,
+    spawn,
 )
 
 if TYPE_CHECKING:
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 WSMsgType = aiohttp.WSMsgType
 logger = logging.getLogger("TwitchDrops")
 ws_logger = logging.getLogger("TwitchDrops.websocket")
+WS_STABLE_SECONDS = 30  # a connection shorter than this does not reset the reconnect backoff
 
 
 class Websocket:
@@ -111,7 +113,7 @@ class Websocket:
     def stop_nowait(self, *, remove: bool = False):
         # weird syntax but that's what we get for using a decorator for this
         # return type of 'task_wrapper' is a coro, so we need to instance it for the task
-        asyncio.create_task(task_wrapper(self.stop)(remove=remove))
+        spawn(task_wrapper(self.stop)(remove=remove))
 
     async def _backoff_connect(
         self, ws_url: str, **kwargs
@@ -125,8 +127,17 @@ class Websocket:
         for delay in backoff:
             try:
                 async with session.ws_connect(ws_url, proxy=proxy) as websocket:
+                    opened_at = monotonic()
                     yield websocket
+                if self._closed.is_set():
+                    break
+                if monotonic() - opened_at >= WS_STABLE_SECONDS:
                     backoff.reset()
+                    delay = next(backoff)
+                ws_logger.info(
+                    f"Websocket[{self._idx}] connection ended (sleep: {round(delay)}s)"
+                )
+                await asyncio.sleep(delay)
             except (
                 asyncio.TimeoutError,
                 aiohttp.ClientResponseError,
@@ -285,7 +296,7 @@ class Websocket:
         topic = self.topics.get(message["data"]["topic"])
         if topic is not None:
             # use a task to not block the websocket
-            asyncio.create_task(topic(json.loads(message["data"]["message"])))
+            spawn(topic(json.loads(message["data"]["message"])))
 
     async def _handle_recv(self):
         """
