@@ -26,7 +26,7 @@ GTA_SUMMARY = ("Unlock six Bling Badge viewership badges by watching GTAVI strea
 
 def campaign(**over):
     base = {"id": "c1", "name": "GTAVI Launch Celebration", "summary": GTA_SUMMARY, "instructions": None, "game": None,
-            "sitewide": True, "endsAt": "2026-12-01T07:59:59Z", "minutesGoal": 60, "subsGoal": 1, "rewards": [{"name": "GTA DVD Chest"}],
+            "sitewide": True, "endsAt": "2099-12-01T07:59:59Z", "minutesGoal": 60, "subsGoal": 1, "rewards": [{"name": "GTA DVD Chest"}],
             "groups": [{"goalKind": "watch", "minutes": 60, "subs": 0, "rewards": [{"name": "GTA DVD Chest"}]},
                        {"goalKind": "subs", "minutes": 0, "subs": 1, "rewards": [{"name": "GTA Sub Emote Chest"}]}]}
     base.update(over)
@@ -414,7 +414,7 @@ class ViewTests(TempDir):
 
 def viewed(**over):
     base = {"id": "c1", "name": "A", "farmable": True, "hidden": False, "earned": False, "doneToday": False,
-            "endsAt": "2026-12-01T00:00:00Z", "category": {"name": "Cat", "slug": "cat", "source": "guess"}, "dailyGoal": 60}
+            "endsAt": "2099-12-01T00:00:00Z", "category": {"name": "Cat", "slug": "cat", "source": "guess"}, "dailyGoal": 60}
     base.update(over)
     return base
 
@@ -594,7 +594,7 @@ class ParseGroupTests(unittest.TestCase):
         raw = {"id": "g", "name": "GTAVI Launch Celebration", "isSitewide": True, "game": None, "summary": GTA_SUMMARY, "unlockRequirements": None,
                "rewardGroups": [
                    {"id": "1", "unlockRequirements": {"subsGoal": 0, "minuteWatchedGoal": 60, "turboSubsGoal": 0, "eventTriggerGoal": 0},
-                    "rewards": [{"id": "r", "name": "GTA DVD Chest", "thumbnailImage": {"image1xURL": "https://cdn.example.test/a.png"}, "earnableUntil": "2026-12-01T00:00:00Z"}]},
+                    "rewards": [{"id": "r", "name": "GTA DVD Chest", "thumbnailImage": {"image1xURL": "https://cdn.example.test/a.png"}, "earnableUntil": "2099-12-01T00:00:00Z"}]},
                    {"id": "2", "unlockRequirements": {"subsGoal": 1, "minuteWatchedGoal": 0}, "rewards": [{"id": "s", "name": "GTA Sub Emote Chest"}]},
                    {"id": "3", "unlockRequirements": {"eventTriggerGoal": 5}, "rewards": []},
                    "junk"]}
@@ -602,7 +602,7 @@ class ParseGroupTests(unittest.TestCase):
         self.assertTrue(got["sitewide"])
         self.assertEqual([(g["goalKind"], g["minutes"], g["subs"], [r["name"] for r in g["rewards"]]) for g in got["groups"]],
                          [("watch", 60, 0, ["GTA DVD Chest"]), ("subs", 0, 1, ["GTA Sub Emote Chest"]), ("other", 0, 0, [])])
-        self.assertEqual(got["groups"][0]["rewards"][0], {"name": "GTA DVD Chest", "image": "https://cdn.example.test/a.png", "earnableUntil": "2026-12-01T00:00:00Z"})
+        self.assertEqual(got["groups"][0]["rewards"][0], {"name": "GTA DVD Chest", "image": "https://cdn.example.test/a.png", "earnableUntil": "2099-12-01T00:00:00Z"})
 
     def test_sitewide_must_be_exactly_true(self):
         for value in (1, "true", None):

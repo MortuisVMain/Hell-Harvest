@@ -3,7 +3,7 @@ Hell Harvest — GitHub auto-updater
 Mortuis_V_Studio
 
 Handles:
-- Checking latest release from GitHub API (https://api.github.com/repos/MortuisVMain/Twitch-Drops-Sentinel/releases/latest)
+- Checking latest release from GitHub API (https://api.github.com/repos/MortuisVMain/Hell-Harvest/releases/latest)
 - Rate limit mitigation (15 min cache, 15 min pause after a failure, honours GitHub's rate limit reset, timeout 8s)
 - Semantic version comparison
 - Safe atomic patch extraction (100% protection of cookies.jar, Trophies.md, config.json)
@@ -41,9 +41,9 @@ ROLLBACK_MANIFEST = ROLLBACK_DIR / "manifest.json"
 SKIP_FILE = PROJECT_DIR / "data" / "update_skip.json"
 
 from version import __version__ as CURRENT_VERSION
-REPO_API_URL = "https://api.github.com/repos/MortuisVMain/Twitch-Drops-Sentinel/releases/latest"
+REPO_API_URL = "https://api.github.com/repos/MortuisVMain/Hell-Harvest/releases/latest"
 # the beta channel reads the newest releases, pre-releases included (/releases/latest never returns a pre-release)
-REPO_RELEASES_URL = "https://api.github.com/repos/MortuisVMain/Twitch-Drops-Sentinel/releases?per_page=20"
+REPO_RELEASES_URL = "https://api.github.com/repos/MortuisVMain/Hell-Harvest/releases?per_page=20"
 UPDATE_CHANNELS = ("stable", "beta")
 UPDATE_CACHE_SECONDS = 900
 # A newer release without its ZIP yet (the release workflow uploads it minutes after the tag) is asked about again this soon
@@ -66,8 +66,8 @@ PROTECTED_PATHS = {
     "data/ignored_games.json",
 }
 
-TRUSTED_RELEASE_REPO = "MortuisVMain/Twitch-Drops-Sentinel"  # current repo: API and page URLs are built from it
-TRUSTED_RELEASE_REPOS = (TRUSTED_RELEASE_REPO, "MortuisVMain/Hell-Harvest")  # the second one is ready for a future rename
+TRUSTED_RELEASE_REPO = "MortuisVMain/Hell-Harvest"  # current repo: API and page URLs are built from it
+TRUSTED_RELEASE_REPOS = (TRUSTED_RELEASE_REPO, "MortuisVMain/Twitch-Drops-Sentinel")  # the old name stays trusted: GitHub redirects old asset URLs to it
 PROTECTED_FOLDERS = ("data/", "giveaways_engine/data/")
 PROTECTED_SUFFIXES = (".jar", ".log")
 
@@ -694,7 +694,7 @@ class GitHubUpdater:
             "release_notes": "",
             "update_available": False,
             "changelog": "",
-            "html_url": "https://github.com/MortuisVMain/Twitch-Drops-Sentinel/releases",
+            "html_url": "https://github.com/MortuisVMain/Hell-Harvest/releases",
             "download_url": "",
             "asset_api_url": "",
             "is_hot_patch": False,

@@ -70,3 +70,29 @@ def test_ws_handler_survives_a_client_broadcast_already_dropped(monkeypatch):
     owner = SimpleNamespace(ws_clients=clients)
     asyncio.run(s.SentinelSupervisor.handle_ws(owner, None))
     assert clients == set()
+
+
+def test_broadcast_drops_a_client_whose_send_fails_or_hangs(monkeypatch):
+    class Dead:
+        async def send_str(self, data):
+            raise ConnectionResetError("gone")
+
+    class Stuck:
+        async def send_str(self, data):
+            await asyncio.Event().wait()
+
+    class Alive:
+        sent = []
+
+        async def send_str(self, data):
+            self.sent.append(data)
+
+    async def state():
+        return {"ok": True}
+
+    real_wait_for = asyncio.wait_for
+    monkeypatch.setattr(s.asyncio, "wait_for", lambda aw, timeout: real_wait_for(aw, 0.05))
+    alive = Alive()
+    owner = SimpleNamespace(ws_clients={Dead(), Stuck(), alive}, get_full_state=state)
+    asyncio.run(s.SentinelSupervisor.broadcast_ws(owner))
+    assert owner.ws_clients == {alive} and alive.sent == ['{"ok": true}']

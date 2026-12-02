@@ -13,7 +13,7 @@ namespace TwitchDropsSentinel
     /// </summary>
     public static class HealthExport
     {
-        public const string IssueBase = "https://github.com/MortuisVMain/Twitch-Drops-Sentinel/issues/new";
+        public const string IssueBase = "https://github.com/MortuisVMain/Hell-Harvest/issues/new";
         public const long LogCapBytes = 5L * 1024 * 1024;
         private const int MaxVersionChars = 32;
 
@@ -267,7 +267,8 @@ namespace TwitchDropsSentinel
         {
             if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
             if (uri.Scheme != Uri.UriSchemeHttps || uri.Host != "github.com" || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment)) return false;
-            if (uri.AbsolutePath != "/MortuisVMain/Twitch-Drops-Sentinel/issues/new") return false;
+            // the repository was renamed to Hell-Harvest; GitHub redirects the old name, so both paths stay accepted
+            if (uri.AbsolutePath != "/MortuisVMain/Hell-Harvest/issues/new" && uri.AbsolutePath != "/MortuisVMain/Twitch-Drops-Sentinel/issues/new") return false;
             var keys = System.Web.HttpUtility.ParseQueryString(uri.Query).AllKeys;
             return keys.Length == 2 && keys.Contains("title") && keys.Contains("body");
         }

@@ -13,7 +13,7 @@
 
 #define AppName "Hell Harvest"
 #define AppExe "TwitchDropsSentinel.exe"
-#define RepoUrl "https://github.com/MortuisVMain/Twitch-Drops-Sentinel"
+#define RepoUrl "https://github.com/MortuisVMain/Hell-Harvest"
 
 [Setup]
 AppId={{18419608-0A2A-4C0A-9B06-78DA6D8F921C}

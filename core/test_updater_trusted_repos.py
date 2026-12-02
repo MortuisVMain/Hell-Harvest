@@ -1,4 +1,4 @@
-"""The updater trusts release assets of the current repository and of the future Hell-Harvest repository, nothing else."""
+"""The updater trusts release assets of the current Hell-Harvest repository and of its old name (GitHub redirects old asset URLs), nothing else."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,9 +11,11 @@ REPOS = ("MortuisVMain/Twitch-Drops-Sentinel", "MortuisVMain/Hell-Harvest")
 
 
 class TrustedRepos(unittest.TestCase):
-    def test_both_repos_are_listed_and_api_stays_on_the_current_one(self):
-        self.assertEqual(tuple(updater.TRUSTED_RELEASE_REPOS), REPOS)
-        self.assertEqual(updater.TRUSTED_RELEASE_REPO, REPOS[0])
+    def test_both_repos_are_listed_and_api_uses_the_new_name(self):
+        self.assertEqual(set(updater.TRUSTED_RELEASE_REPOS), set(REPOS))
+        self.assertEqual(updater.TRUSTED_RELEASE_REPO, "MortuisVMain/Hell-Harvest")
+        for url in (updater.REPO_API_URL, updater.REPO_RELEASES_URL):
+            self.assertIn("/repos/MortuisVMain/Hell-Harvest/releases", url)
 
     def test_asset_urls_of_both_repos_are_trusted(self):
         for repo in REPOS:

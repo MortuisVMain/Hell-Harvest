@@ -11,7 +11,8 @@ export function useTickedDrop(drop: ActiveDrop | null | undefined, paused: boole
   const running = isCountdownRunning(tickDrop(clock.base, clock.ticks), paused);
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => setClock((prev) => ({ ...prev, ticks: prev.ticks + 1 })), 1000);
+    // no tick while hidden in the tray; the state fetched on becoming visible reconciles the countdown
+    const timer = setInterval(() => { if (!document.hidden) setClock((prev) => ({ ...prev, ticks: prev.ticks + 1 })); }, 1000);
     return () => clearInterval(timer);
   }, [running]);
   return tickDrop(clock.base, clock.ticks);
