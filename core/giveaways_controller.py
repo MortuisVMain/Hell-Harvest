@@ -1012,7 +1012,7 @@ class GiveawaysOrchestrator:
                 except asyncio.TimeoutError:
                     msg = ": ping\n\n"  # a write to a closed client fails here, not only at the next broadcast
                 await resp.write(msg.encode("utf-8"))
-        except (asyncio.CancelledError, ConnectionResetError):  # aiohttp's ClientConnectionResetError is a ConnectionResetError
+        except ConnectionResetError:  # aiohttp's ClientConnectionResetError is a ConnectionResetError; a cancel propagates for a clean shutdown
             pass
         finally:
             self._sse_queues.discard(queue)

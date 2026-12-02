@@ -2257,6 +2257,7 @@ class SentinelSupervisor:
     async def run_twitch_engine(self):
         logger.info("Launching Twitch Drops Streamless Engine...")
         while self.is_running:
+            self.twitch_client = None  # a crash before the new client exists must not shut the previous one down twice
             try:
                 # Create minimal settings namespace
                 args = SimpleNamespace(tray=False, log=True, dump=False, logging_level=logging.INFO, debug_ws=0, debug_gql=0)

@@ -779,7 +779,11 @@ namespace TwitchDropsSentinel
         private Task? _webViewInit;
 
         /// <summary>Starts WebView2 once (UI thread only): the first call wins, later calls get the same task.</summary>
-        private Task EnsureWebViewAsync() => _webViewInit ??= InitializeWebViewAsync();
+        private Task EnsureWebViewAsync()
+        {
+            if (_webViewInit is { IsCompleted: true } && _webView?.CoreWebView2 == null) _webViewInit = null; // a failed start is retried on the next show
+            return _webViewInit ??= InitializeWebViewAsync();
+        }
 
         /// <summary>--minimized: the first Show request is swallowed, the handle is still created (hotkeys, wake messages, dimmer need it) and the form never flashes.</summary>
         protected override void SetVisibleCore(bool value)
@@ -3367,7 +3371,7 @@ else
             }
         }
 
-        /// <summary>Suspends the hidden page. The WinForms control already sets the controller's IsVisible from Visible, so Hide() is enough. A refusal (false) and a failure are logged.</summary>
+        /// <summary>Suspends the hidden page; a restore that lands while the suspend is in flight wins. A refusal (false) and a failure are logged.</summary>
         private async Task SuspendWebViewAsync(string where)
         {
             try
@@ -3376,8 +3380,15 @@ else
                 if (core == null) return;
                 // Form.Hide() leaves the controller's IsVisible true (measured), and TrySuspendAsync then fails with
                 // ERROR_INVALID_STATE 0x8007139F, which the wrapper reports as "control is disposed". RestoreFromTray sets it back.
+                if (IsShownOnScreen()) return;
                 SetControllerVisible(false);
                 bool suspended = await core.TrySuspendAsync();
+                if (IsShownOnScreen()) // restored while suspending: RestoreFromTray may have run before the suspend finished
+                {
+                    SetControllerVisible(true);
+                    if (core.IsSuspended) core.Resume();
+                    return;
+                }
                 if (!suspended) LogDesktopError(where + ": TrySuspendAsync", new InvalidOperationException("returned false, the page stays active"));
                 else Debug.WriteLine(where + ": TrySuspendAsync returned true");
             }
@@ -3386,6 +3397,8 @@ else
                 LogDesktopError(where + ": TrySuspendAsync", ex);
             }
         }
+
+        private bool IsShownOnScreen() => Visible && WindowState != FormWindowState.Minimized;
 
         /// <summary>The page is suspended only while the controller is invisible; the WinForms control does not pass a hidden form on to it.</summary>
         private void SetControllerVisible(bool visible)
@@ -3508,7 +3521,7 @@ else
                     {
 
                         SetWebViewMemoryTarget(Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal);
-                        _webView.CoreWebView2.Resume();
+                        if (_webView.CoreWebView2.IsSuspended) _webView.CoreWebView2.Resume();
                         _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"WAKEUP_SYNC\"}");
 
                     }
