@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { snapshotKeys, rollbackSettings } from '../utils/tabVisibility.mjs';
+import { mergeIncomingSettings } from '../utils/settingsMerge.mjs';
 import { followBackendLanguage } from '../i18n';
 import { followBackendTextScale } from '../utils/textScale';
 import { setServerCovers } from '../utils/gameBoxArts';
@@ -72,6 +73,8 @@ export function useSentinelState(
   const [confirmedSettings, setConfirmedSettings] = useState<Partial<SentinelSettings>>({});
   const latestSettingsRef = useRef(sentinelState.settings);
   latestSettingsRef.current = sentinelState.settings;
+  // keys whose POST is in flight (count per key): a pushed snapshot must not overwrite their optimistic value
+  const pendingSettingsRef = useRef(new Map<string, number>());
   const [isScanning, setIsScanning] = useState(false);
   // Set once the service is lost, or never answered within the grace period; the polling below decides, no extra timer
   const [serviceLost, setServiceLost] = useState(false);
@@ -100,13 +103,7 @@ export function useSentinelState(
           ...data,
           active_drop: data.active_drop,
           connected: true,
-          settings: {
-            ...prev.settings,
-            ...(data.settings || {}),
-            ignored_channels: Array.isArray(data.settings?.ignored_channels)
-              ? data.settings.ignored_channels
-              : (prev.settings.ignored_channels || []),
-          },
+          settings: mergeIncomingSettings(prev.settings, data.settings, pendingSettingsRef.current),
           installed_games: data.installed_games || prev.installed_games,
           all_catalog_games: data.all_catalog_games || prev.all_catalog_games,
           ignored_games: data.ignored_games || prev.ignored_games || [],
@@ -342,6 +339,9 @@ export function useSentinelState(
     const previous = snapshotKeys(latestSettingsRef.current, changes);
     setSentinelState((prev) => ({ ...prev, settings: { ...prev.settings, ...changes } }));
     const rollBack = () => setSentinelState((prev) => ({ ...prev, settings: rollbackSettings(prev.settings, previous, changes) }));
+    const pending = pendingSettingsRef.current;
+    const keys = Object.keys(changes);
+    keys.forEach((key) => pending.set(key, (pending.get(key) || 0) + 1));
 
     try {
       const res = await fetch('http://127.0.0.1:28492/api/settings', {
@@ -360,6 +360,12 @@ export function useSentinelState(
       console.error('settings: the service is unreachable, the change is rolled back', Object.keys(changes), err);
       showToast('Не удалось сохранить настройку');
       rollBack();
+    } finally {
+      keys.forEach((key) => {
+        const left = (pending.get(key) || 1) - 1;
+        if (left > 0) pending.set(key, left);
+        else pending.delete(key);
+      });
     }
   };
   const handleUpdateSettings = saveSettingsChange;
@@ -373,6 +379,7 @@ export function useSentinelState(
 
     if (!sentinelState.active_drop.can_claim && !sentinelState.active_drop.is_claimed && sentinelState.active_drop.progress_percent < 100) {
       showToast(`Дроп еще фармится (${sentinelState.active_drop.progress_percent}%). Он будет зачислен автоматически при завершении!`);
+      return;
     }
 
     const newTrophy: TrophyItem = {

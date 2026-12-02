@@ -200,6 +200,7 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
   const consoleViewportRef = useRef<HTMLDivElement>(null);
   const isDashboardScrollBottomRef = useRef<boolean>(true);
   const searchTimeoutRef = useRef<any>(null);
+  const searchSeqRef = useRef(0); // only the response of the latest query may set results
 
   const handleDashboardConsoleScroll = () => {
     if (!consoleViewportRef.current) return;
@@ -229,6 +230,7 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
   // Search autocomplete with live GQL backend query
   const handleSearchChange = (q: string) => {
     setSearchQuery(q);
+    const seq = ++searchSeqRef.current;
     if (!q.trim() || q.trim().length < 2) {
       setSearchResults([]);
       return;
@@ -251,6 +253,7 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
         const resp = await fetch(`http://127.0.0.1:28492/api/search-games?q=${encodeURIComponent(q)}`);
         if (resp.ok) {
           const data = await resp.json();
+          if (seq !== searchSeqRef.current) return;
           if (Array.isArray(data) && data.length > 0) {
             setSearchResults(data);
             data.forEach((item: any) => {

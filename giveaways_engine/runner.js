@@ -282,7 +282,7 @@ async function main() {
   // The last line of a scheduled run's log is how the interface learns about a failure: conhost hides the exit code
   if (failed.length) console.error(`[SENTINEL] ✕ Сбор завершился с ошибкой: ${failed.join(', ')}`);
   else console.log(RUN_DONE_LINE);
-  process.exit(0);
+  process.exit(failed.length ? 1 : 0);
 }
 
 main().catch((err) => {

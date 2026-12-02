@@ -6165,12 +6165,16 @@ try {
     }
     const claimBtn = page.locator('.game_area_purchase_game_wrapper:has(.discount_pct:has-text("-100%")) .btn_addtocart').first();
     await claimBtn.click();
-    await page.waitForSelector("#add_to_cart_dialog, .game_purchase_action, #account_pulldown", { timeout: 15e3 }).catch((_) => {
-    });
-    console.log(pastelGreen(`  >>> Claimed successfully: "${title}"!`));
-    db.data[user][game_id].status = "claimed";
-    db.data[user][game_id].time = datetime();
-    notify_game.status = "claimed";
+    await page.waitForSelector(".newmodal, #add_to_cart_dialog", { timeout: 15e3 }).catch((err) => console.error(`    Confirmation modal did not appear for "${title}": ${err.message.split("\n")[0]}`));
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    if (await page.locator(".game_area_already_owned").count() > 0) {
+      console.log(pastelGreen(`  >>> Claimed successfully: "${title}"!`));
+      db.data[user][game_id].status = "claimed";
+      db.data[user][game_id].time = datetime();
+      notify_game.status = "claimed";
+    } else {
+      console.error(`  !!! Claim not confirmed for "${title}": the app page does not show it in the library`);
+    }
   }
 } catch (error) {
   process.exitCode ||= 1;

@@ -326,11 +326,21 @@ export const App: React.FC = () => {
 
 
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = (msg: string) => {
 
     setToastMessage(msg);
 
-    setTimeout(() => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+
+    toastTimerRef.current = setTimeout(() => {
 
       setToastMessage(null);
 
@@ -785,7 +795,8 @@ export const App: React.FC = () => {
 
   useEffect(() => {
 
-    const handleWebMessage = async (event: any) => {
+    // SettingsStudio owns the directory list: it posts the add and rescans, this listener only gives feedback
+    const handleWebMessage = (event: any) => {
 
       try {
 
@@ -793,27 +804,9 @@ export const App: React.FC = () => {
 
         const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
 
-        if (data && data.type === 'FOLDER_SELECTED' && data.path) {
+        if (data && data.type === 'FOLDER_SELECTED' && !data.cancelled && data.path) {
 
           showToast(`Добавление библиотеки: ${data.path}`);
-
-          const res = await fetch('http://127.0.0.1:28492/api/game-directories/add', {
-
-            method: 'POST',
-
-            headers: { 'Content-Type': 'application/json' },
-
-            body: JSON.stringify({ path: data.path }),
-
-          });
-
-          if (res.ok) {
-
-            handleManualRefresh();
-
-            showToast(`Библиотека подключена: ${data.path}`);
-
-          }
 
         }
 
@@ -841,7 +834,7 @@ export const App: React.FC = () => {
 
     }
 
-  }, [handleManualRefresh]);
+  }, []);
 
 
 
