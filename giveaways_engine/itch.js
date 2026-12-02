@@ -5,6 +5,7 @@ import { resolve, jsonDb, datetime, filenamify, notify, html_game_list, handleSI
 import { cfg } from './src/config.js';
 import { launchContext } from './src/browser.js';
 import { writeRunReport } from './src/runsummary.js';
+import { parseItchSaleCards } from './src/itch_parse.js';
 
 // A third-party OAuth page can carry itch.io in its query string: only the host and the path tell a login is done.
 const isItchPage = url => (url.hostname === 'itch.io' || url.hostname.endsWith('.itch.io')) && !url.pathname.includes('/login');
@@ -29,12 +30,7 @@ async function main() {
     });
     if (saleRes.ok) {
       const html = await saleRes.text();
-      const regex = /<a class="title game_link"[^>]*href="([^"]+)"[^>]*data-label="game:(\d+):title">([^<]+)<\/a>[\s\S]*?<div class="sale_tag">\s*-100%\s*<\/div>/g;
-      let match;
-      while ((match = regex.exec(html))) {
-        const [, href, id, title] = match;
-        candidateGames.push({ id, url: href, title: title.trim() });
-      }
+      candidateGames = parseItchSaleCards(html);
     }
   } catch {
     // Fall through

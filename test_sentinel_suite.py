@@ -1967,7 +1967,8 @@ def test_shutdown_aborts_running_giveaways_process():
     async def cancel_module_syncs():
         pass
 
-    fake = SimpleNamespace(giveaways=SimpleNamespace(abort_claim=abort_claim), _cancel_module_syncs=cancel_module_syncs)
+    fake = SimpleNamespace(giveaways=SimpleNamespace(abort_claim=abort_claim), _cancel_module_syncs=cancel_module_syncs,
+                           twitch_client=None, _shutdown_crashed_client=SentinelSupervisor._shutdown_crashed_client)
 
     async def scenario():
         try:

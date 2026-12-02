@@ -79,22 +79,29 @@ export const GameSearchAutocomplete: React.FC<GameSearchAutocompleteProps> = ({
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         setLiveVerification(prev => ({ ...prev, loading: true }));
-        const res = await fetch(`http://127.0.0.1:28492/api/verify-game?query=${encodeURIComponent(trimmed)}`);
+        const res = await fetch(`http://127.0.0.1:28492/api/verify-game?query=${encodeURIComponent(trimmed)}`, { signal: controller.signal });
         if (res.ok) {
           const data = await res.json();
+          if (controller.signal.aborted) return;
           setLiveVerification({ loading: false, data });
         } else {
           setLiveVerification({ loading: false, data: null });
         }
-      } catch {
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        console.error('verify-game: the request failed', err);
         setLiveVerification({ loading: false, data: null });
       }
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
 
   // Filter games based on query

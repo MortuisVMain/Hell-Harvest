@@ -77,3 +77,20 @@ def test_handler_ends_when_broadcast_dropped_its_full_queue(monkeypatch):
         assert done, "handler kept waiting after broadcast dropped its queue"
 
     asyncio.run(scenario())
+
+
+def test_replay_survives_the_log_buffer_growing_during_a_write(monkeypatch):
+    from collections import deque
+
+    ctrl = make_controller()
+    ctrl._log_buffer = deque([{"line": "a"}, {"line": "b"}], maxlen=500)
+
+    class AppendingResponse(FakeResponse):
+        async def write(self, data):
+            if not self.writes:
+                ctrl._log_buffer.append({"line": "new"})  # the engine logs while the replay is being written
+            await super().write(data)
+
+    resp = AppendingResponse(fail_after=4)  # replay (2) + state + first ping, then the client is gone
+    run_handler(monkeypatch, ctrl, resp)
+    assert sum(b"event: log" in w for w in resp.writes) == 2

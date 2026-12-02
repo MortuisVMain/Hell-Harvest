@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 from aiohttp import web
 
+from utils import spawn
+
 logger = logging.getLogger("sentinel.giveaways")
 
 SSE_PING_EVERY = 15  # seconds of silence before the stream handler writes a ": ping" comment
@@ -182,6 +184,7 @@ def bitmask_to_days(mask: Optional[int]) -> List[str]:
 
 FGC_RUN_CEILING_SECONDS = 1800.0  # hard limit for one claim run, including time spent without output
 FGC_SETUP_CEILING_SECONDS = 900.0  # npm install / browser download
+FGC_ABORT_WAIT_SECONDS = 5.0  # how long the monitor waits for the process to exit after an abort
 SCHEDULER_QUERY_TIMEOUT_SECONDS = 15.0  # the ScheduledTasks module alone can take seconds to load; a miss blocks writes
 SCHEDULER_WRITE_TIMEOUT_SECONDS = 30.0
 # A scheduled first run also installs the engine, hence the room above the run ceiling
@@ -200,6 +203,13 @@ def _ps_literal(value: str) -> str:
 
 def _scheduler_refusal(error: type[web.HTTPException], detail: str) -> web.HTTPException:
     return error(text=json.dumps({"detail": detail}, ensure_ascii=False), content_type="application/json")
+
+
+def npm_install_argv(fgc_dir: Path) -> list[str]:
+    """npm ci from the lockfile with no install scripts (the lockfile has none); plain npm install only when it is missing."""
+    if (fgc_dir / "package-lock.json").is_file():
+        return ["cmd.exe", "/c", "npm", "ci", "--no-audit", "--no-fund", "--ignore-scripts"]
+    return ["cmd.exe", "/c", "npm", "install"]
 
 
 def engine_installed(fgc_dir: Path) -> bool:
@@ -815,7 +825,7 @@ class GiveawaysOrchestrator:
                 creationflags=0x08000000  # CREATE_NO_WINDOW
             )
             self._broadcast("state", {"state": "running", "pid": self._proc.pid, "stores": valid_stores})
-            asyncio.create_task(self._monitor_process(self._proc))
+            spawn(self._monitor_process(self._proc))
             return {"status": "started", "pid": self._proc.pid, "stores": valid_stores}
 
     @staticmethod
@@ -853,7 +863,7 @@ class GiveawaysOrchestrator:
                 "ts": datetime.now(timezone.utc).isoformat()
             })
             npm_proc = await asyncio.create_subprocess_exec(
-                "cmd.exe", "/c", "npm", "install",
+                *npm_install_argv(fgc_dir),
                 cwd=str(fgc_dir),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
@@ -936,6 +946,7 @@ class GiveawaysOrchestrator:
                     self._broadcast("log", entry)
             await proc.wait()
 
+        leaked = False
         try:
             # The ceiling covers the output loop too: a hung process never reaches EOF on stdout.
             await asyncio.wait_for(pump_output(), timeout=FGC_RUN_CEILING_SECONDS)
@@ -943,11 +954,20 @@ class GiveawaysOrchestrator:
             logger.warning("FGC process exceeded 30-minute ceiling. Forcing tree abort.")
             await self.abort_claim()
         except Exception as e:
-            logger.error(f"FGC process monitor error: {e}")
+            logger.error(f"FGC process monitor error: {e}", exc_info=True)
+            try:
+                await self.abort_claim()
+                await asyncio.wait_for(proc.wait(), timeout=FGC_ABORT_WAIT_SECONDS)
+            except Exception as abort_err:
+                leaked = True
+                logger.error(f"Could not stop the FGC process after a monitor error: {type(abort_err).__name__}: {abort_err}", exc_info=True)
         finally:
             rc = proc.returncode
             logger.info(f"FGC process terminated with exit code {rc}")
-            self._proc = None
+            if not leaked or rc is not None or self._proc is not proc:
+                self._proc = None
+            else:
+                logger.error(f"FGC process PID {proc.pid} is still running; keeping its handle so it can be aborted.")
             self._aborting = False
             # Invalidate cache to immediately show newly claimed games
             self._read_inventory_sync(force=True)
@@ -998,7 +1018,7 @@ class GiveawaysOrchestrator:
 
         try:
             # Send initial replay buffer
-            for item in self._log_buffer:
+            for item in list(self._log_buffer):  # a copy: the engine appends while a write is awaited
                 msg = f"event: log\ndata: {json.dumps(item, ensure_ascii=False)}\n\n"
                 await resp.write(msg.encode("utf-8"))
 
