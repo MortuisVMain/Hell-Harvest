@@ -38,8 +38,8 @@ import { useTactileAudio } from '../hooks/useTactileAudio';
 import { getLang } from '../i18n';
 
 const GUIDE_URL = {
-  ru: 'https://github.com/MortuisVMain/Twitch-Drops-Sentinel/blob/main/docs/%D0%98%D0%9D%D0%A1%D0%A2%D0%A0%D0%A3%D0%9A%D0%A6%D0%98%D0%AF.md',
-  en: 'https://github.com/MortuisVMain/Twitch-Drops-Sentinel/blob/main/docs/GUIDE.md',
+  ru: 'https://github.com/MortuisVMain/Hell-Harvest/blob/main/docs/%D0%98%D0%9D%D0%A1%D0%A2%D0%A0%D0%A3%D0%9A%D0%A6%D0%98%D0%AF.md',
+  en: 'https://github.com/MortuisVMain/Hell-Harvest/blob/main/docs/GUIDE.md',
 };
 
 interface HelpModalProps {

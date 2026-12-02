@@ -1,6 +1,6 @@
 # Changelog
 
-Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Twitch-Drops-Sentinel/releases) page.
+Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
 ## [Unreleased]
 

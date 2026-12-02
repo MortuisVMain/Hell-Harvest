@@ -21,6 +21,8 @@ from aiohttp import web
 
 logger = logging.getLogger("sentinel.giveaways")
 
+SSE_PING_EVERY = 15  # seconds of silence before the stream handler writes a ": ping" comment
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 LOCAL_FGC = PROJECT_DIR / "giveaways_engine"
 
@@ -1004,10 +1006,13 @@ class GiveawaysOrchestrator:
             init_state = f"event: state\ndata: {json.dumps(state_info['runner'], ensure_ascii=False)}\n\n"
             await resp.write(init_state.encode("utf-8"))
 
-            while True:
-                msg = await queue.get()
+            while queue in self._sse_queues:  # _broadcast drops a full queue: this handler ends with it
+                try:
+                    msg = await asyncio.wait_for(queue.get(), SSE_PING_EVERY)
+                except asyncio.TimeoutError:
+                    msg = ": ping\n\n"  # a write to a closed client fails here, not only at the next broadcast
                 await resp.write(msg.encode("utf-8"))
-        except (asyncio.CancelledError, ConnectionResetError):
+        except ConnectionResetError:  # aiohttp's ClientConnectionResetError is a ConnectionResetError; a cancel propagates for a clean shutdown
             pass
         finally:
             self._sse_queues.discard(queue)

@@ -20,6 +20,17 @@ class RefusalLog(unittest.TestCase):
         self.assertIsNotNone(log.note("GET /api/state", 0.0))
         self.assertIsNotNone(log.note("GET /ws", 0.0))
 
+    def test_paths_are_capped_expired_entries_go_first_then_everything(self):
+        log = s.RefusalLog()
+        for i in range(s.REFUSAL_LOG_MAX_KEYS):
+            log.note(f"GET /scan/{i}", 0.0)
+        log.note("GET /new", s.REFUSAL_LOG_EVERY + 1.0)  # all old entries are past the throttle window
+        self.assertEqual(set(log._last), {"GET /new"})
+        for i in range(s.REFUSAL_LOG_MAX_KEYS):
+            log.note(f"GET /scan/{i}", s.REFUSAL_LOG_EVERY + 2.0)  # all inside the window: cleared, not grown
+        self.assertLessEqual(len(log._last), s.REFUSAL_LOG_MAX_KEYS)
+        self.assertLessEqual(len(log._skipped), s.REFUSAL_LOG_MAX_KEYS)
+
 
 if __name__ == "__main__":
     unittest.main()

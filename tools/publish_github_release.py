@@ -90,7 +90,7 @@ def main():
     assert PATCH_ZIP.exists(), f"Missing {PATCH_ZIP}"
     
     # 1. Check if release exists for this tag
-    repo_url = "https://api.github.com/repos/MortuisVMain/Twitch-Drops-Sentinel"
+    repo_url = "https://api.github.com/repos/MortuisVMain/Hell-Harvest"
     release_data = None
     try:
         print(f"[*] Checking existing release for tag {TAG_NAME}...")
@@ -157,7 +157,7 @@ def main():
         file_bytes = file_path.read_bytes()
         file_mb = len(file_bytes) / (1024 * 1024)
         print(f"[*] Uploading '{asset_name}' ({file_mb:.2f} MB)...")
-        upload_url = f"https://uploads.github.com/repos/MortuisVMain/Twitch-Drops-Sentinel/releases/{release_id}/assets?name={asset_name}"
+        upload_url = f"https://uploads.github.com/repos/MortuisVMain/Hell-Harvest/releases/{release_id}/assets?name={asset_name}"
         
         uploaded = make_request(
             upload_url,

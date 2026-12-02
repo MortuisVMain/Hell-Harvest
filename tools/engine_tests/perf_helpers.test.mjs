@@ -22,6 +22,12 @@ test('HTTP polling runs only while the socket is not open', () => {
   assert.equal(shouldPollHttp(true, 5000), false);
 });
 
+test('a hidden window never polls over HTTP, whatever the socket state', () => {
+  assert.equal(shouldPollHttp(false, 0, true), false);
+  assert.equal(shouldPollHttp(true, 20000, true), false);
+  assert.equal(shouldPollHttp(false, 0, false), true);
+});
+
 test('an open but silent socket (> 12 s without a message) falls back to polling', () => {
   assert.equal(shouldPollHttp(true, 12000), false);
   assert.equal(shouldPollHttp(true, 12001), true);

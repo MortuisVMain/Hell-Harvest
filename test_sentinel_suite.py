@@ -4798,7 +4798,7 @@ def test_update_sources_and_token_scope():
     import urllib.request
     import updater
 
-    repo = "MortuisVMain/Twitch-Drops-Sentinel"
+    repo = "MortuisVMain/Hell-Harvest"
     good = [f"https://github.com/{repo}/releases/download/v9.9.9/Patch.zip",
             f"https://api.github.com/repos/{repo}/releases/assets/123",
             f"HTTPS://GitHub.com/{repo}/releases/download/v9.9.9/Patch.zip"]
@@ -5079,7 +5079,7 @@ def test_local_service_refuses_foreign_pages_and_resets_cleanly():
     assert code == 200, "the desktop shell sends no Origin"
 
     # Refused by address before any metadata or network work
-    for url in ("https://untrusted.example/Patch.zip", "https://github.com.evil.example/MortuisVMain/Twitch-Drops-Sentinel/releases/download/v1/p.zip"):
+    for url in ("https://untrusted.example/Patch.zip", "https://github.com.evil.example/MortuisVMain/Hell-Harvest/releases/download/v1/p.zip"):
         code, _h, answer = call("/api/updates/apply", "POST", origin="https://app.sentinel", body=json.dumps({"download_url": url}).encode())
         assert code == 400 and json.loads(answer)["status"] == "error", f"{url}: {code} {answer[:120]}"
 
@@ -5898,7 +5898,7 @@ def test_review_fixes_in_the_service():
     assert not step(None, False, True, fired=True).fired, "switching the setting off resets it"
 
     # 9 (C01): an encoded dot is no dot, a query or fragment is not part of a release asset address
-    repo = "MortuisVMain/Twitch-Drops-Sentinel"
+    repo = "MortuisVMain/Hell-Harvest"
     for url in (f"https://github.com/{repo}/releases/download/%2e%2e/%2e%2e/x/p.zip", f"https://github.com/{repo}/releases/download/..%2fx/p.zip",
                 f"https://github.com/{repo}/releases/download/v1/p.zip?x=1", f"https://github.com/{repo}/releases/download/v1/p.zip#f",
                 f"https://api.github.com/repos/{repo}/releases/assets/123%2f..%2f1"):
