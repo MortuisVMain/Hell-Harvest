@@ -4,6 +4,15 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
+## [4.4.8] - 2026-12-03
+- Hidden in the tray the app no longer loads the computer: the window page is suspended (it kept running at 16-38% CPU since 3.x because the suspend always failed silently), a `--minimized` start does not create the window page until it is first opened, and a hidden page no longer polls the service. Measured: 0-0.5% CPU and about 30 MB for the page after a minute in the tray.
+- Memory: the service caps its refused-request log, drops and closes dead WebSocket clients, shuts a crashed Twitch client down before restarting it, pings giveaway log streams and kills a hung `clip.exe`.
+- The app now runs as `HellHarvest.exe`, starts with Windows under the name "HellHarvest", and its giveaways task is called `HellHarvestGiveaways`. Upgrading with the setup keeps settings, sign-ins, autostart (including a disabled state), taskbar pins and the giveaways schedule, and leaves no duplicate entries; installs updated inside the app keep the old names until the next update through the setup. An old and a new copy never run at the same time. Running the setup over an install with missing or damaged program files repairs it and keeps your data. Rolling back across this update is not offered.
+- Game catalog: before the first Twitch sign-in the shelf explains that the catalog appears after signing in, with a button to sign in. With a TV (device-code) login the catalog shows the started campaigns and those found on live channels and for queued games, and the shelf recommends the Twitch window (Android) sign-in for the full catalog. A failed refresh is retried after 1, 2 and 5 minutes instead of 15.
+- Security: network (UNC) folders can no longer be added as game libraries and saved ones are skipped; the giveaways engine installs exactly the locked dependency versions with install scripts disabled; release builds use GitHub Actions pinned to exact commits.
+- Fixed: Steam giveaways are marked as claimed only after the game appears in the library; itch.io 100%-off giveaways are found again; a manual drop claim takes only the picked drop and a rejected claim is retried; the Giveaways log no longer resets every few seconds during a run; a just-changed setting no longer flips back before its save finishes; a picked game folder is added once; a new notification is no longer hidden early; fast typing in game search no longer shows older results; the Twitch connection waits before reconnecting when the server keeps closing it; quitting saves the Twitch session first; a crash in the giveaways monitor stops the browser engine.
+- Links point to the renamed repository MortuisVMain/Hell-Harvest; the old name stays trusted for updates.
+
 ## [4.4.7] - 2026-11-29
 - The in-app console shows the Steam IDLE lines in Russian too in a Russian interface (farm started/stopped/continued after a restart, scan, the game being idled with the cards left, playtime phase, achievements run); the log file keeps the original text.
 
