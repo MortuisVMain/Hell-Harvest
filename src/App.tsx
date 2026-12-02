@@ -1674,6 +1674,7 @@ export const App: React.FC = () => {
               onManualRefresh={handleManualRefresh}
 
               lastSyncAt={Math.max(lastSyncAt ?? 0, (sentinelState.catalog_updated_at ?? 0) * 1000) || null}
+              stateLoaded={sentinelState.connected}
               signedIn={Boolean(sentinelState.user_id)}
               authClient={sentinelState.auth_client}
               codePending={Boolean(sentinelState.oauth_code)}

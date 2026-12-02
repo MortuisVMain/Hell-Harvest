@@ -2754,7 +2754,11 @@ class Twitch:
         if self._catalog_refresher is None:
             self._catalog_refresher = CatalogRefresher(fetcher)
         loop = asyncio.get_running_loop()
-        self._catalog_refresher.note_inventory({cid: c for cid, c in inventory_data.items() if cid in dashboard}, loop.time(), extra)
+        # this object outlives a login change (_client_type is reassigned on login): the finds are keyed by the login
+        owner = (getattr(getattr(self, "_auth_state", None), "user_id", None), getattr(self, "_client_type", None))
+        self._catalog_refresher.note_inventory(
+            {cid: c for cid, c in inventory_data.items() if cid in dashboard}, loop.time(), extra, owner
+        )
         self._catalog_refresher.publish()
         if self._catalog_task is None or self._catalog_task.done():
             global _CATALOG_TASK

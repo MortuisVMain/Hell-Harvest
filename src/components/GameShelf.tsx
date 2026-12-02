@@ -41,6 +41,7 @@ interface GameShelfProps {
   rewardCategories?: Record<string, string>; // settings.reward_campaign_categories
   rewardWatchingId?: string | null; // the campaign the engine is watching right now
   onUpdateSettings: (changes: Partial<SentinelSettings>) => Promise<void> | void;
+  stateLoaded?: boolean; // the service's state has arrived (no hint before it)
   signedIn?: boolean; // a Twitch login exists
   authClient?: 'android' | 'tv' | null; // tv: Twitch gives it no campaign list, the catalog is only what the app finds
   codePending?: boolean; // a device code waits on the dashboard
@@ -95,13 +96,14 @@ export const GameShelf: React.FC<GameShelfProps> = ({
   onOpenVaultFile,
   onShowToast,
   onToggleUserLinked,
+  stateLoaded = false,
   signedIn = false,
   authClient = null,
   codePending = false,
   onBrowserLogin,
 }) => {
   const { playClick } = useTactileAudio();
-  const hint = catalogHint({ signedIn, authClient, gamesCount: games.length, codePending });
+  const hint = catalogHint({ stateLoaded, signedIn, authClient, gamesCount: games.length, codePending });
 
   // 1. All useState hooks declared cleanly at the top to prevent TDZ errors
   const [filterMode, setFilterMode] = useState<'all' | 'drops' | 'priority' | 'claimed' | 'installed' | 'excluded' | 'removed' | 'rewards'>('all');

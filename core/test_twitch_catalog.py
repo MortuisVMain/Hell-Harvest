@@ -352,6 +352,18 @@ class TvLoginCatalogTests(unittest.IsolatedAsyncioTestCase):
         r.publish()
         self.assertEqual(self.ids(self.published[-1]), ["f1", "f2"])
 
+    async def test_a_login_change_drops_the_previous_logins_finds(self):
+        # one Twitch object lives across logins (_client_type is reassigned on login and on the TV fallback)
+        r = tc.CatalogRefresher(self.fetcher)
+        r.note_inventory({}, now=0.0, extra={"tv": campaign("tv")}, owner=(1, "tv"))
+        r.note_inventory({}, now=10.0, extra={}, owner=(1, "android"))
+        r.publish()
+        self.assertEqual(self.ids(self.published[-1]), [])
+        r.note_inventory({}, now=20.0, extra={"tv2": campaign("tv2")}, owner=(2, "tv"))
+        r.note_inventory({}, now=30.0, extra={}, owner=(2, "tv"))  # same login: finds are kept
+        r.publish()
+        self.assertEqual(self.ids(self.published[-1]), ["tv2"])
+
     async def test_the_dashboard_version_of_a_campaign_wins_over_the_found_one(self):
         r = tc.CatalogRefresher(self.fetcher)
         r.note_inventory({"a": dict(campaign("a"), name="from dashboard")}, now=0.0, extra={"a": dict(campaign("a"), name="found")})

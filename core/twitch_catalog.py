@@ -120,13 +120,19 @@ class CatalogRefresher:
         self.fetcher = fetcher
         self.known: dict[str, dict[str, Any]] = {}
         self.extra: dict[str, dict[str, Any]] = {}
+        self.owner: Any = None  # the login the extra finds belong to
         self.last_activity: float | None = None
         self.failures = 0  # failed refreshes in a row
         self.retry_at: float | None = None  # a short retry after a failure, instead of the full interval
 
-    def note_inventory(self, campaigns: dict[str, Any], now: float, extra: dict[str, Any] | None = None) -> None:
-        """Remember the details a full inventory fetch merged and its extra finds; the caller publishes (see publish)."""
+    def note_inventory(
+        self, campaigns: dict[str, Any], now: float, extra: dict[str, Any] | None = None, owner: Any = None
+    ) -> None:
+        """Remember the details a full inventory fetch merged and its extra finds; the caller publishes (see publish).
+        `owner` names the login (user id, client); another login drops the previous one's finds."""
         self.known = {cid: c for cid, c in campaigns.items() if isinstance(c, dict) and c.get("status") in LIVE_STATUSES}
+        if owner != self.owner:
+            self.extra, self.owner = {}, owner
         wall = datetime.now(timezone.utc)
         self.extra = {cid: c for cid, c in {**self.extra, **(extra or {})}.items() if _not_ended(c, wall)}
         self.last_activity = now
