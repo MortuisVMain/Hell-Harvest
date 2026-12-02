@@ -4,7 +4,7 @@ Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English
 
 ## [Unreleased]
 
-## [4.4.8] - 2026-12-02
+## [4.4.8] - 2026-12-03
 - Hidden in the tray the app no longer loads the computer: the window page is suspended (it kept running at 16-38% CPU since 3.x because the suspend always failed silently), a `--minimized` start does not create the window page until it is first opened, and a hidden page no longer polls the service. Measured: 0-0.5% CPU and about 30 MB for the page after a minute in the tray.
 - Memory: the service caps its refused-request log, drops and closes dead WebSocket clients, shuts a crashed Twitch client down before restarting it, pings giveaway log streams and kills a hung `clip.exe`.
 - The app now runs as `HellHarvest.exe`, starts with Windows under the name "HellHarvest", and its giveaways task is called `HellHarvestGiveaways`. Upgrading with the setup keeps settings, sign-ins, autostart (including a disabled state), taskbar pins and the giveaways schedule, and leaves no duplicate entries; installs updated inside the app keep the old names until the next update through the setup. An old and a new copy never run at the same time. Running the setup over an install with missing or damaged program files repairs it and keeps your data. Rolling back across this update is not offered.
