@@ -670,7 +670,6 @@ namespace TwitchDropsSentinel
 
 
 
-        private readonly bool _startMinimized;
         private volatile string _lastDiagnosticsReport = ""; // the sanitized report of the newest check: the "For developer" actions write this one
         private volatile bool _pageReady;                    // the page has told it listens (APP_READY)
         private volatile bool _pendingOpenHealth;            // a toast click arrived before the page was ready
@@ -687,7 +686,7 @@ namespace TwitchDropsSentinel
                 (id, level) => { lock (_brightnessDebounceLock) { return SetHardwareBrightness(id, level); } },
                 ex => LogDesktopError("запись яркости монитора", ex));
 
-            _startMinimized = startMinimized;
+            _startHiddenPending = startMinimized;
             _pendingOpenHealth = openHealthCenter;
 
             Text = "Hell Harvest";
@@ -771,30 +770,28 @@ namespace TwitchDropsSentinel
 
 
 
-            Shown += async (s, e) =>
+            // A normal start loads the UI now; a --minimized start never shows the window (SetVisibleCore) and loads it on the first restore from the tray
+            Shown += async (s, e) => await EnsureWebViewAsync();
 
+        }
+
+        private bool _startHiddenPending;
+        private Task? _webViewInit;
+
+        /// <summary>Starts WebView2 once (UI thread only): the first call wins, later calls get the same task.</summary>
+        private Task EnsureWebViewAsync() => _webViewInit ??= InitializeWebViewAsync();
+
+        /// <summary>--minimized: the first Show request is swallowed, the handle is still created (hotkeys, wake messages, dimmer need it) and the form never flashes.</summary>
+        protected override void SetVisibleCore(bool value)
+        {
+            if (_startHiddenPending && value)
             {
-
-                await InitializeWebViewAsync();
-
-                if (_startMinimized)
-
-                {
-
-                    BeginInvoke(new Action(() =>
-
-                    {
-
-                        WindowState = FormWindowState.Minimized;
-
-                        Hide();
-
-                    }));
-
-                }
-
-            };
-
+                _startHiddenPending = false;
+                if (!IsHandleCreated) CreateHandle();
+                base.SetVisibleCore(false);
+                return;
+            }
+            base.SetVisibleCore(value);
         }
 
 
@@ -2574,13 +2571,13 @@ namespace TwitchDropsSentinel
                     {
 
                         SetWebViewMemoryTarget(Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low);
-                        _ = _webView.CoreWebView2.TrySuspendAsync();
+                        _ = SuspendWebViewAsync("minimize");
 
                     }
 
                 }
 
-                catch { }
+                catch (Exception ex) { LogDesktopError("minimize: suspending the window", ex); }
 
                 if (_trayIcon != null)
 
@@ -3359,15 +3356,42 @@ else
                 if (_webView?.CoreWebView2 != null)
                 {
                     SetWebViewMemoryTarget(Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low);
-                    _ = _webView.CoreWebView2.TrySuspendAsync();
+                    _ = SuspendWebViewAsync("HideToTray");
                 }
             }
-            catch { }
+            catch (Exception ex) { LogDesktopError("HideToTray: suspending the window", ex); }
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = true;
                 ShowTrayHint();
             }
+        }
+
+        /// <summary>Suspends the hidden page. The WinForms control already sets the controller's IsVisible from Visible, so Hide() is enough. A refusal (false) and a failure are logged.</summary>
+        private async Task SuspendWebViewAsync(string where)
+        {
+            try
+            {
+                var core = _webView?.CoreWebView2;
+                if (core == null) return;
+                // Form.Hide() leaves the controller's IsVisible true (measured), and TrySuspendAsync then fails with
+                // ERROR_INVALID_STATE 0x8007139F, which the wrapper reports as "control is disposed". RestoreFromTray sets it back.
+                SetControllerVisible(false);
+                bool suspended = await core.TrySuspendAsync();
+                if (!suspended) LogDesktopError(where + ": TrySuspendAsync", new InvalidOperationException("returned false, the page stays active"));
+                else Debug.WriteLine(where + ": TrySuspendAsync returned true");
+            }
+            catch (Exception ex)
+            {
+                LogDesktopError(where + ": TrySuspendAsync", ex);
+            }
+        }
+
+        /// <summary>The page is suspended only while the controller is invisible; the WinForms control does not pass a hidden form on to it.</summary>
+        private void SetControllerVisible(bool visible)
+        {
+            if (_webView == null || _controllerField?.GetValue(_webView) is not CoreWebView2Controller controller) return;
+            if (controller.IsVisible != visible) controller.IsVisible = visible;
         }
 
         private void ExitApplication()
@@ -3470,9 +3494,14 @@ else
 
 
 
+                // first restore after a --minimized start: the UI loads now (a fresh page asks the service for its state, so no WAKEUP_SYNC is needed)
+                _ = EnsureWebViewAsync();
+
                 try
 
                 {
+
+                    SetControllerVisible(true); // SuspendWebViewAsync hid it; a visible controller also resumes the page
 
                     if (_webView?.CoreWebView2 != null)
 
@@ -3486,7 +3515,7 @@ else
 
                 }
 
-                catch { }
+                catch (Exception ex) { LogDesktopError("RestoreFromTray: resuming the window", ex); }
 
 
 

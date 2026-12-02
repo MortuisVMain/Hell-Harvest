@@ -155,6 +155,7 @@ export function useSentinelState(
     let ws: WebSocket | null = null;
     let wsLastMessageAt = 0;
     let wsOpen = false; // HTTP polling below is only the fallback while this is false
+    let heldPayload: unknown = null; // newest WebSocket push received while the window was hidden
     let wsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
     const connectWs = () => {
       if (!isMounted || typeof WebSocket === 'undefined' || window.location?.protocol === 'file:') return;
@@ -166,7 +167,9 @@ export function useSentinelState(
           try {
             const payload = JSON.parse(ev.data);
             if (payload && typeof payload === 'object' && ('status_text' in payload || 'settings' in payload)) {
-              applyStateData(payload);
+              // hidden in the tray: keep only the newest push, the visible-again handler applies it (no re-render of the whole app every 5 s)
+              if (document.hidden) heldPayload = payload;
+              else applyStateData(payload);
             }
           } catch {}
         };
@@ -195,6 +198,7 @@ export function useSentinelState(
     };
     const handleFocusWakeup = () => {
       if (document.visibilityState === 'visible') {
+        if (heldPayload) { applyStateData(heldPayload); heldPayload = null; }
         fetchState();
       }
     };
@@ -203,7 +207,7 @@ export function useSentinelState(
     window.addEventListener('focus', handleFocusWakeup);
     document.addEventListener('visibilitychange', handleFocusWakeup);
 
-    const interval = setInterval(() => { if (shouldPollHttp(wsOpen, Date.now() - wsLastMessageAt)) fetchState(); }, 3000);
+    const interval = setInterval(() => { if (shouldPollHttp(wsOpen, Date.now() - wsLastMessageAt, document.hidden)) fetchState(); }, 3000);
     return () => {
       isMounted = false;
       clearInterval(interval);

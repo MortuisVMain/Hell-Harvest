@@ -443,7 +443,8 @@ finally
 
 string issue = HealthExport.IssueUrl("4.2.0", "Microsoft Windows 10.0.26300");
 Check(HealthExport.IsAllowedIssueUrl(issue), "the issue link passes its own check");
-Check(issue.StartsWith("https://github.com/MortuisVMain/Twitch-Drops-Sentinel/issues/new?title="), "the issue link points at issues/new of the project");
+Check(issue.StartsWith("https://github.com/MortuisVMain/Hell-Harvest/issues/new?title="), "the issue link points at issues/new of the project");
+Check(HealthExport.IsAllowedIssueUrl("https://github.com/MortuisVMain/Twitch-Drops-Sentinel/issues/new?title=a&body=b"), "the issue link of the old repository name is still accepted");
 var issueQuery = System.Web.HttpUtility.ParseQueryString(new Uri(issue).Query);
 Check(issueQuery["title"] == "Проблема в Hell Harvest v4.2.0", "the title is the urlencoded Russian text with the version");
 Check(issueQuery["body"]!.Contains("4.2.0") && issueQuery["body"]!.Contains("Windows 10.0.26300") && issueQuery["body"]!.Contains("Вставьте отчёт из буфера обмена"), "the body is the short template");

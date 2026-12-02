@@ -210,6 +210,8 @@ SUPERVISOR_DEFAULTS = {
 }
 
 REFUSAL_LOG_EVERY = 10 * 60
+REFUSAL_LOG_MAX_KEYS = 256
+ENGINE_SHUTDOWN_TIMEOUT = 10
 
 
 class RefusalLog:
@@ -225,6 +227,10 @@ class RefusalLog:
         if last is not None and now - last < REFUSAL_LOG_EVERY:
             self._skipped[key] = self._skipped.get(key, 0) + 1
             return None
+        if len(self._last) >= REFUSAL_LOG_MAX_KEYS:  # keys are request paths: a scanner must not grow the dicts without bound
+            fresh = {k: v for k, v in self._last.items() if now - v < REFUSAL_LOG_EVERY}
+            self._last = fresh if len(fresh) < REFUSAL_LOG_MAX_KEYS else {}
+            self._skipped = {k: v for k, v in self._skipped.items() if k in self._last}
         self._last[key] = now
         skipped = self._skipped.pop(key, 0)
         more = f" ({skipped} more since the last line)" if skipped else ""
@@ -1238,7 +1244,13 @@ class SentinelSupervisor:
                 # 1. Try native clip.exe (standard Windows utility)
                 try:
                     p = subprocess.Popen(["clip.exe"], stdin=subprocess.PIPE, shell=True)
-                    p.communicate(input=text.encode("utf-16le"), timeout=3)
+                    try:
+                        p.communicate(input=text.encode("utf-16le"), timeout=3)
+                    except subprocess.TimeoutExpired:
+                        logger.warning("clip.exe did not finish in 3 s, killing it")
+                        p.kill()
+                        p.communicate()
+                        raise
                     if p.returncode == 0:
                         return True
                 except Exception as exc:
@@ -2067,9 +2079,14 @@ class SentinelSupervisor:
         data = json.dumps(state)
         for ws in list(self.ws_clients):
             try:
-                await ws.send_str(data)
-            except Exception:
+                await asyncio.wait_for(ws.send_str(data), 2)
+            except Exception as exc:  # TimeoutError: a stuck client must not stall every broadcast
                 self.ws_clients.discard(ws)
+                logger.debug("WebSocket client dropped: %r", exc)
+                try:  # closed, not just forgotten: the page reconnects instead of polling HTTP forever on an open but dead socket
+                    await asyncio.wait_for(ws.close(), 1)
+                except Exception as close_exc:
+                    logger.debug("WebSocket close after drop failed: %r", close_exc)
 
     # Background Hardware Guard loop
     @staticmethod
@@ -2259,10 +2276,21 @@ class SentinelSupervisor:
             except Exception as e:
                 logger.exception(f"Twitch Engine crashed: {e}")
                 STATE_BRIDGE.add_log("ERROR", f"Ошибка движка Twitch: {e}. Перезапуск через 5 сек...")
+                await self._shutdown_crashed_client(self.twitch_client)
 
             if not self.is_running:
                 break
             await asyncio.sleep(5)
+
+    @staticmethod
+    async def _shutdown_crashed_client(client) -> None:
+        """A client whose run() raised still owns its aiohttp session, websocket pool and tasks: release them before a new one starts."""
+        if client is None:
+            return
+        try:
+            await asyncio.wait_for(client.shutdown(), ENGINE_SHUTDOWN_TIMEOUT)
+        except Exception as exc:
+            logger.warning("Engine client shutdown failed: %r", exc, exc_info=True)
 
     def apply_engine_language(self) -> None:
         """Engine and console messages follow config.json "language" (default: Russian, like the UI)."""
