@@ -2,6 +2,9 @@
 
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
+## [Unreleased]
+- Fixed: Epic Games giveaways on the store's new product pages were refused because the claim button was not found; the single "Get" of the page is used now, with the same proof that the game is free. A game page that never shows its button is reloaded once and then skipped with a screenshot, so the other games of the run are still claimed.
+
 ## [4.4.9] - 2026-12-03
 - Tray flyout: a single click on the tray icon opens a small window above it (380x640) with the reward being farmed (cover, drop, game and channel, minutes left, stage bars), a notice only when you are needed (Twitch sign-in lost, an account to link) and the next games in the queue with the watch time left. It has a farming switch and Pause/Resume, Next, Giveaways and Open buttons, closes on Esc, a click elsewhere or a second click on the icon, and hides back to the tray, so the page is suspended again. A double click on the icon still opens the full window. The flyout size and position are never saved.
 - Fixed: a drop that stopped earning after the 15 extra minutes is no longer picked again after every hourly inventory reload (the same campaign used to waste 15 minutes each hour); it is skipped for 6 hours or until Twitch reports real progress or it is claimed.
