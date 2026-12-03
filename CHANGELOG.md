@@ -2,7 +2,7 @@
 
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
-## [Unreleased]
+## [4.4.10] - 2026-12-03
 - Farm queue: drag a game between others to move it (Alt+Up/Down from the keyboard), click its number to type a place or send it to the start, the end or above all available games, and the arrows now step over the games you see instead of hidden ones. The dashboard numbers its rows 1, 2, 3; the full place is in the tooltip. A game that will not make it before its campaign ends gets "Raise to make it", which moves it up only as far as needed.
 - Fixed: Epic Games giveaways on the store's new product pages were refused because the claim button was not found; the single "Get" of the page is used now, with the same proof that the game is free. A game page that never shows its button is reloaded once and then skipped with a screenshot, so the other games of the run are still claimed.
 
