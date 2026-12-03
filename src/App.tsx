@@ -388,7 +388,7 @@ export const App: React.FC = () => {
 
     handleSwitchStreamer,
 
-    handleReorderPriority,
+    handleMovePriority,
 
     handleForceFarm,
 
@@ -1661,7 +1661,9 @@ export const App: React.FC = () => {
 
               onSwitchStreamer={handleSwitchStreamer}
 
-              onReorderPriority={handleReorderPriority}
+              onMovePriority={handleMovePriority}
+
+              onShowToast={showToast}
 
               onUpdateSettings={handleUpdateSettings}
 
@@ -1703,7 +1705,7 @@ export const App: React.FC = () => {
 
               onRemoveFromExcluded={(name) => handleToggleExclude(name)}
 
-              onReorderPriority={handleReorderPriority}
+              onMovePriority={handleMovePriority}
 
               onRescanGames={handleRescanGames}
 

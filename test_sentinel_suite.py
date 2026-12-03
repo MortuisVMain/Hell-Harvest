@@ -8922,6 +8922,23 @@ def test_health_watch_is_wired():
     print("      Health watch wiring: PASS [OK]")
 
 
+def test_queue_order_is_wired():
+    print("[queue order] Queue reorder: pure helpers, drag and drop, position popover, visible arrows, raise-to-fit...")
+    dash = (WORKSPACE / "src" / "components" / "LiveDashboard.tsx").read_text(encoding="utf-8")
+    shelf = (WORKSPACE / "src" / "components" / "GameShelf.tsx").read_text(encoding="utf-8")
+    hook = (WORKSPACE / "src" / "hooks" / "useSentinelState.ts").read_text(encoding="utf-8")
+    assert "handleReorderPriority" not in hook and "moveQueueEntry(current, entry, toIndex)" in hook, "one move handler on top of moveQueueEntry"
+    assert "useQueueReorder(priorityList, visibleEntries, onMovePriority, (entry) => groupByEntry.get(entry)" in dash and "fitPosition(rows, key, Date.now(), pinned)" in dash, "the dashboard reorders and fits through the shared helpers"
+    assert "useQueueReorder(priorityList, shelfQueueEntries, onMovePriority)" in shelf, "the shelf reorders through the same hook"
+    assert "'Поднять, чтобы успеть'" in (WORKSPACE / "src" / "i18n" / "en" / "dashboard.ts").read_text(encoding="utf-8")
+    node = shutil.which("node")
+    if node:
+        res = subprocess.run([node, "--test", str(WORKSPACE / "tools" / "engine_tests" / "queue_order.test.mjs"), str(WORKSPACE / "tools" / "engine_tests" / "queue_deadline.test.mjs")],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        assert res.returncode == 0, f"queue order tests failed:\n{res.stdout[-2000:]}\n{res.stderr[-600:]}"
+    print("      Queue order wiring: PASS [OK]")
+
+
 def test_health_center_is_wired():
     print("[health center] Health center: header button, sections, history, exports, toast click, hotkey, translations...")
     app = (WORKSPACE / "src" / "App.tsx").read_text(encoding="utf-8")
@@ -9204,6 +9221,7 @@ if __name__ == "__main__":
         test_health_fixes_are_wired,
         test_health_watch_is_wired,
         test_health_center_is_wired,
+        test_queue_order_is_wired,
         test_installer_script_keeps_its_promises,
         test_twitch_browser_login_and_redirect_checks,
         test_tray_flyout_is_wired,

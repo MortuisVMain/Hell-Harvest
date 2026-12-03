@@ -7,6 +7,7 @@ import { setServerCovers } from '../utils/gameBoxArts';
 import { withServiceToken } from '../utils/serviceAuth.mjs';
 import { shouldPollHttp } from '../utils/liveSync.mjs';
 import { isRewardQueueEntry, queueItems } from '../utils/rewardCampaigns.mjs';
+import { moveQueueEntry } from '../utils/queueOrder.mjs';
 import { ConnectionPhase, FullSentinelState, SentinelSettings, TrophyItem } from '../types';
 
 // The service took over 15 s to answer after launch (measured): 4 times that still counts as a start, not a failure
@@ -519,23 +520,18 @@ export function useSentinelState(
     }
   };
 
-  // Reorder Priority Games (Move UP or DOWN in the queue)
-  const handleReorderPriority = async (gameName: string, direction: 'up' | 'down') => {
-    playClick();
+  // Move one queue entry (a game or reward:<id>) to toIndex of the FULL priority_games list; the callers compute it from visible rows
+  const handleMovePriority = async (entry: string, toIndex: number) => {
     const current = [...(sentinelState.settings?.priority_games || [])];
-    const idx = current.indexOf(gameName);
-    if (idx === -1) return;
-    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= current.length) return;
-
-    // Swap positions
-    [current[idx], current[targetIdx]] = [current[targetIdx], current[idx]];
-    await saveSettingsChange({ priority_games: current });
+    const next = moveQueueEntry(current, entry, toIndex);
+    if (!current.includes(entry) || next.every((e, i) => e === current[i])) return;
+    playClick();
+    await saveSettingsChange({ priority_games: next });
     // a reward campaign is named by its campaign, never by its queue key
-    const shownName = isRewardQueueEntry(gameName)
-      ? queueItems([gameName], sentinelState.reward_campaigns, null)[0]?.name ?? gameName
-      : gameName;
-    showToast(`Приоритет обновлен: ${shownName} перемещен ${direction === 'up' ? 'выше' : 'ниже'}`);
+    const shownName = isRewardQueueEntry(entry)
+      ? queueItems([entry], sentinelState.reward_campaigns, null)[0]?.name ?? entry
+      : entry;
+    showToast(`Приоритет обновлен: ${shownName} перемещен на место ${next.indexOf(entry) + 1}`);
   };
 
   // Manual Farm Override (Принудительный запуск фарма выбранной игры)
@@ -621,7 +617,7 @@ export function useSentinelState(
     handleRescanGames,
     handleToggleDaemon,
     handleSwitchStreamer,
-    handleReorderPriority,
+    handleMovePriority,
     handleForceFarm,
     handleCancelForceFarm,
     handleBanStreamer,

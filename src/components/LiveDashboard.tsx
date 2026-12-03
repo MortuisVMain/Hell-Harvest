@@ -10,13 +10,16 @@ import { useTactileAudio } from '../hooks/useTactileAudio';
 import { CartridgeCover } from './GameShelf';
 import { RewardCampaignsGroup } from './RewardCampaignsGroup';
 import { RewardQueueRow } from './RewardQueueRow';
+import { QueueEndZone, QueuePosition, QueueRocker } from './QueueOrderControls';
+import { useQueueReorder } from '../hooks/useQueueReorder';
 import { CatalogFocusModal } from './CatalogFocusModal';
 import { gameQueueEntries, hiddenRewardIds, isRewardQueueEntry, queueItems, rewardProgressPercent, rewardQueueStatus, rewardTargetLine, rewardTodayText, usableRewardCampaigns, visibleRewardCampaigns } from '../utils/rewardCampaigns.mjs';
 import { TargetMoreMenu } from './TargetMoreMenu';
 import { resolveGameBoxArt, registerDynamicBoxArt, smartGameMatch, isBlankCover, isSteamArt, retryCover } from '../utils/gameBoxArts';
 import { computeIdleInfo, formatTimeLeft, isOffQueueCandidate, pluralRu, shortGameName } from '../utils/idleInfo';
 import { deadlineFacts } from '../utils/campaignFacts';
-import { queueDeadlineRisks } from '../utils/queueDeadline.mjs';
+import { fitPosition, queueDeadlineRisks } from '../utils/queueDeadline.mjs';
+import { afterIndex, beforeIndex } from '../utils/queueOrder.mjs';
 import { campaignStages } from '../utils/campaignStages.mjs';
 import { collapseLogs, CONSOLE_COLLAPSED_KEY, CONSOLE_FILTER_KEY, type ConsoleFilter, filterLogs, hostCanOpenLogFile, openLogFile, parseConsoleFilter, resolveConsoleCollapsed, withoutLevelPrefix } from '../utils/consoleLog';
 import { activateUrl, copyText } from '../utils/loginCode';
@@ -64,7 +67,8 @@ export interface LiveDashboardProps {
   onClaimNow?: (dropId: string) => void;
   onToggleDaemon?: () => void;
   onSwitchStreamer?: (skipGame?: boolean) => void;
-  onReorderPriority?: (gameName: string, direction: 'up' | 'down') => void;
+  onMovePriority: (entry: string, toIndex: number) => void;
+  onShowToast?: (message: string) => void;
   onUpdateSettings?: (newSettings: Partial<SentinelSettings>) => void;
   isZenMode?: boolean;
   onToggleZenMode?: () => void;
@@ -135,7 +139,8 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
   onAddToPriority,
   onRemoveFromPriority,
   onSwitchStreamer,
-  onReorderPriority,
+  onMovePriority,
+  onShowToast,
   onUpdateSettings,
   forcedGame,
   onForceFarm,
@@ -323,7 +328,7 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
     return queueItems([forcedGame], rewardCampaigns, null)[0]?.name ?? forcedGame;
   }, [forcedGame, rewardCampaigns]);
   // queue games that close before the queue reaches and finishes them (the farming game goes first); an estimate
-  const queueRisks = useMemo(() => {
+  const queueDeadlineInput = useMemo(() => {
     const order = activeGame
       ? [...gamePriority.filter((n) => safeLower(n) === safeLower(activeGame)), ...gamePriority.filter((n) => safeLower(n) !== safeLower(activeGame))]
       : gamePriority;
@@ -332,8 +337,22 @@ export const LiveDashboard: React.FC<LiveDashboardProps> = ({
       const live = Boolean(match && match.has_drops && match.is_active_now && !match.is_finished && match.is_account_connected !== false && match.farmable !== false);
       return { key: safeLower(name), endAtIso: live ? match?.drops_end_at : null, watchMinutes: live ? match?.remaining_watch_minutes : null };
     });
-    return queueDeadlineRisks(rows, Date.now());
+    // the farming game is listed first and cannot be passed
+    const pinned = activeGame && order.length > 0 && safeLower(order[0]) === safeLower(activeGame) ? 1 : 0;
+    return { order, rows, pinned };
   }, [gamePriority, allGames, activeGame]);
+  // the late rows, and for those that could still make it the place to raise them to (null when even the first free place is too late)
+  const { queueRisks, queueFits } = useMemo(() => {
+    const { rows, pinned } = queueDeadlineInput;
+    const now = Date.now();
+    const risks = queueDeadlineRisks(rows, now);
+    const fits = new Map<string, number>();
+    for (const [key, risk] of risks) {
+      const at = risk.alone ? null : fitPosition(rows, key, now, pinned);
+      if (at !== null) fits.set(key, at);
+    }
+    return { queueRisks: risks, queueFits: fits };
+  }, [queueDeadlineInput]);
 
   const queueCampaigns = useMemo(() => {
     const list: Array<{
@@ -648,6 +667,28 @@ const filteredLogs = useMemo(() => {
   };
   // the game that is farming right now is not a row: it is counted as available
   const queueStats = queueCounts(queueCampaigns, Boolean(activeGame || rewardWatching));
+  // the rows on screen in the order shown (the groups can be collapsed); the moves are computed on the full queue
+  const visibleEntries = [...activeQueue, ...(showWaitingQueue ? waitingQueue : []), ...(showFinishedQueue ? finishedQueue : [])]
+    .filter((row) => row.priorityIndex >= 0)
+    .map((row) => row.entry);
+  // the groups are shown one after another, not in queue order: a row moves only inside its own group
+  const groupByEntry = new Map<string, string>();
+  activeQueue.forEach((row) => groupByEntry.set(row.entry, 'live'));
+  waitingQueue.forEach((row) => groupByEntry.set(row.entry, 'waiting'));
+  finishedQueue.forEach((row) => groupByEntry.set(row.entry, 'finished'));
+  const reorder = useQueueReorder(priorityList, visibleEntries, onMovePriority, (entry) => groupByEntry.get(entry) ?? '');
+  // a late row jumps over as few games as possible to make it: the position comes from the same rows as the warning
+  const raiseToFit = (name: string) => {
+    const { order, rows, pinned } = queueDeadlineInput;
+    const key = safeLower(name);
+    const at = fitPosition(rows, key, Date.now(), pinned);
+    if (at === null) {
+      onShowToast?.('Не успеет даже на первом месте');
+      return;
+    }
+    const others = order.filter((n) => safeLower(n) !== key);
+    reorder.moveTo(name, at < others.length ? beforeIndex(priorityList, name, others[at]) : afterIndex(priorityList, name, others[others.length - 1]));
+  };
 
   const renderQueueRow = (item: (typeof queueCampaigns)[number]) => item.reward ? (
     <RewardQueueRow
@@ -655,17 +696,17 @@ const filteredLogs = useMemo(() => {
       entry={item.entry}
       name={item.name}
       campaign={item.reward.campaign}
-      priorityIndex={item.priorityIndex}
-      queueLength={priorityList.length}
+      shown={visibleEntries.indexOf(item.entry) + 1}
+      reorder={reorder}
       onForce={onForceFarm}
-      onReorder={onReorderPriority}
       onRemove={(entry) => onUpdateSettings?.({ priority_games: priorityList.filter((e) => e !== entry) })}
       playClick={playClick}
     />
   ) : (
                 <div
                   key={item.name}
-                  className="queue-row"
+                  className={`queue-row ${reorder.rowClass(item.entry)}`}
+                  {...reorder.rowProps(item.entry)}
                   onClick={() => {
                     playClick();
                     onForceFarm?.(item.name);
@@ -709,8 +750,20 @@ const filteredLogs = useMemo(() => {
                           ? `Кампания закроется через ${left}, а смотреть ещё ${watch}: все дропы не успеть. Это оценка.`
                           : `Кампания закроется через ${left}. Игры выше в очереди займут ${formatTimeLeft(risk.aheadMinutes * 60000)}, своих ${watch}. Поднимите её выше, чтобы успеть. Это оценка.`;
                         return (
-                          <div className="queue-deadline-risk" role="note" title={why} style={{ fontSize: 'var(--fs-xs)', color: 'var(--led-amber)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {risk.alone ? `не успеть: закроется через ${left}` : `не успеет в очереди · закроется через ${left}`}
+                          <div className="queue-deadline-risk" role="note" title={why} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', fontSize: 'var(--fs-xs)', color: 'var(--led-amber)' }}>
+                            <span style={{ maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {risk.alone ? `не успеть: закроется через ${left}` : `не успеет в очереди · закроется через ${left}`}
+                            </span>
+                            {queueFits.has(safeLower(item.name)) && item.priorityIndex >= 0 && (
+                              <button
+                                type="button"
+                                className="tactile-btn queue-fit-btn"
+                                title="Поставить на самое нижнее место, где игра ещё успеет"
+                                onClick={(e) => { e.stopPropagation(); playClick(); raiseToFit(item.name); }}
+                              >
+                                Поднять, чтобы успеть
+                              </button>
+                            )}
                           </div>
                         );
                       })()}
@@ -719,48 +772,15 @@ const filteredLogs = useMemo(() => {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
                     {item.priorityIndex >= 0 && (
-                      <span
-                        className="tabular"
-                        role="img"
-                        title={`Место в очереди: ${item.priorityIndex + 1}`}
-                        aria-label={`Место в очереди: ${item.priorityIndex + 1}`}
-                        style={{ flexShrink: 0, fontSize: 'var(--fs-xs)', fontWeight: 700, lineHeight: 1.2, padding: '0 5px', borderRadius: '4px', border: '1px solid var(--border-subtle)', background: 'var(--bg-well)', color: 'var(--text-secondary)' }}
-                      >
-                        #{item.priorityIndex + 1}
-                      </span>
+                      <QueuePosition entry={item.entry} name={item.name} shown={visibleEntries.indexOf(item.entry) + 1} reorder={reorder} playClick={playClick} />
                     )}
                     {/* fixed-width, right-aligned: the percentages of all rows stand in one column */}
                     <span className="tabular" style={{ minWidth: '3.2em', textAlign: 'right', fontSize: 'var(--fs-xs)', fontWeight: 700, color: item.state.kind !== 'none' && item.pct > 0 ? 'var(--led-mint)' : 'var(--text-muted)' }}>
                       {item.state.kind === 'none' ? '—' : `${item.pct}%`}
                     </span>
 
-                    {item.priorityIndex >= 0 && onReorderPriority && (
-                      <div className="reorder-rocker">
-                        <button
-                          onClick={() => {
-                            playClick();
-                            onReorderPriority(item.name, 'up');
-                          }}
-                          disabled={item.priorityIndex === 0}
-                          style={{ opacity: item.priorityIndex === 0 ? 0.2 : 1 }}
-                          title="Поднять в очереди"
-                        >
-                          <ChevronUp className="ui-icon" aria-hidden="true" focusable="false" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            playClick();
-                            onReorderPriority(item.name, 'down');
-                          }}
-                          disabled={item.priorityIndex === priorityList.length - 1}
-                          style={{ opacity: item.priorityIndex === priorityList.length - 1 ? 0.2 : 1 }}
-                          title="Опустить в очереди"
-                        >
-                          <ChevronDown className="ui-icon" aria-hidden="true" focusable="false" />
-                        </button>
-                      </div>
-                    )}
-                    {item.priorityIndex < 0 && onReorderPriority && <span className="reorder-rocker-slot" aria-hidden="true" />}
+                    {item.priorityIndex >= 0 && <QueueRocker entry={item.entry} name={item.name} reorder={reorder} playClick={playClick} />}
+                    {item.priorityIndex < 0 && <span className="reorder-rocker-slot" aria-hidden="true" />}
                   </div>
                 </div>
   );
@@ -1061,6 +1081,7 @@ const filteredLogs = useMemo(() => {
             ) : (
               <>
                 {activeQueue.map(renderQueueRow)}
+                <QueueEndZone reorder={reorder} group="live" />
                 {waitingQueue.length > 0 && (
                   <>
                     <button
@@ -1072,6 +1093,7 @@ const filteredLogs = useMemo(() => {
                       <span>{showWaitingQueue ? <ChevronDown className="ui-icon" aria-hidden="true" focusable="false" /> : <ChevronRight className="ui-icon" aria-hidden="true" focusable="false" />} Ждут кампаний · {waitingQueue.length}</span>
                     </button>
                     {showWaitingQueue && waitingQueue.map(renderQueueRow)}
+                    <QueueEndZone reorder={reorder} group="waiting" />
                   </>
                 )}
                 {finishedQueue.length > 0 && (
@@ -1085,6 +1107,7 @@ const filteredLogs = useMemo(() => {
                       <span>{showFinishedQueue ? <ChevronDown className="ui-icon" aria-hidden="true" focusable="false" /> : <ChevronRight className="ui-icon" aria-hidden="true" focusable="false" />} Завершено · {finishedQueue.length}</span>
                     </button>
                     {showFinishedQueue && finishedQueue.map(renderQueueRow)}
+                    <QueueEndZone reorder={reorder} group="finished" />
                   </>
                 )}
               </>
