@@ -1172,8 +1172,8 @@ class Twitch:
                     logger.info(_("sentinel", "idle_standby"))
                     self._idle_backoff.advance()
                     self.change_state(State.INVENTORY_FETCH)
-                else:
-                    self._idle_backoff.reset()
+                # no reset on a set event: our own change_state(IDLE) sets it, so it says nothing about farmability;
+                # GAMES_UPDATE resets the backoff once something can be farmed
             else:
                 await self._state_change.wait()
 
@@ -2995,7 +2995,10 @@ class Twitch:
             logger.warning("[НАГРАДА] Прогресс из инвентаря не прочитан: %s", exc, exc_info=True)
 
     def mark_drop_capped(self, drop: TimedDrop) -> None:
-        self.capped_drops[drop.id] = (time(), drop.real_current_minutes)
+        now = time()
+        # drops of ended campaigns are never asked again: drop their stale entries here
+        self.capped_drops = {k: v for k, v in self.capped_drops.items() if now - v[0] < CAPPED_DROP_MEMORY}
+        self.capped_drops[drop.id] = (now, drop.real_current_minutes)
 
     def is_drop_capped(self, drop: TimedDrop) -> bool:
         """True while a drop that hit the extra-minutes cap is still stuck: no new real minutes and under CAPPED_DROP_MEMORY."""

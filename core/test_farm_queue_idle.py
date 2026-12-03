@@ -12,7 +12,7 @@ from unittest import mock
 
 import twitch
 import twitch_catalog as tc
-from constants import MAX_EXTRA_MINUTES
+from constants import CAPPED_DROP_MEMORY, MAX_EXTRA_MINUTES
 import inventory
 from inventory import DropsCampaign
 from settings import Settings
@@ -150,6 +150,25 @@ class IdleBackoffSteps(unittest.TestCase):
 
     def test_the_engine_has_one(self):
         self.assertIsInstance(twitch.Twitch(Settings(Args()))._idle_backoff, IdleBackoff)
+
+    def test_the_idle_wait_does_not_reset_on_its_own_state_change(self):
+        # change_state(IDLE) sets _state_change, so the first wait after it returns at once: a reset there kept the
+        # backoff at 120 s forever. Only GAMES_UPDATE (something farmable) may reset it.
+        import inspect
+        src = inspect.getsource(twitch.Twitch._run)
+        wait_block = src[src.index("timeout=self._idle_backoff.current()"):]
+        wait_block = wait_block[:wait_block.index("await self._state_change.wait()")]
+        self.assertNotIn("_idle_backoff.reset()", wait_block)
+        self.assertIn("_idle_backoff.reset()", src[:src.index("timeout=self._idle_backoff.current()")])
+
+
+class CappedDropsPrune(unittest.TestCase):
+    def test_old_entries_go_when_a_new_drop_is_capped(self):
+        t = twitch.Twitch(Settings(Args()))
+        t.capped_drops = {"old": (0.0, 5)}
+        with mock.patch.object(twitch, "time", return_value=CAPPED_DROP_MEMORY + 10.0):
+            t.mark_drop_capped(SimpleNamespace(id="new", real_current_minutes=3))
+        self.assertEqual(set(t.capped_drops), {"new"})
 
 
 class CatalogPublishSkipsUnchanged(unittest.TestCase):
