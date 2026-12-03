@@ -617,14 +617,15 @@ namespace TwitchDropsSentinel
 
             {
 
-                if (WindowState == FormWindowState.Minimized || _flyoutMode) return; // flyout bounds are never the window's state
+                if (WindowState == FormWindowState.Minimized) return;
 
 
 
                 // In PiP the window is the small mini-window: persist the state it will return to, never the PiP bounds.
-                bool isMaximized = _isPipMode ? _wasMaximizedBeforePip : (WindowState == FormWindowState.Maximized);
+                // In the flyout persist what it returns to (an exit while it is open still saves the real window), never the flyout bounds.
+                bool isMaximized = _isPipMode ? _wasMaximizedBeforePip : _flyoutMode ? _flyoutSavedState == FormWindowState.Maximized : (WindowState == FormWindowState.Maximized);
 
-                Rectangle boundsToSave = _isPipMode ? _savedBoundsBeforePip : (isMaximized ? RestoreBounds : Bounds);
+                Rectangle boundsToSave = _isPipMode ? _savedBoundsBeforePip : _flyoutMode ? _flyoutSavedBounds : (isMaximized ? RestoreBounds : Bounds);
 
 
 
@@ -4250,6 +4251,11 @@ else
         {
             _pageReady = true;
             if (_flyoutMode) PostFlyoutMode(true); // the flyout opened before the page was loaded, or the page reloaded
+            if (!IsShownOnScreen()) // the flyout closed (or the window was hidden) while the page was still loading: it must not run in the tray
+            {
+                SetWebViewMemoryTarget(Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low);
+                _ = SuspendWebViewAsync("page ready while hidden");
+            }
             if (!_pendingOpenHealth) return;
             _pendingOpenHealth = false;
             PostToPage("{\"type\":\"OPEN_HEALTH_CENTER\"}", "open health center");
