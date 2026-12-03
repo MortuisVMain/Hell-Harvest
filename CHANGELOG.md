@@ -3,6 +3,9 @@
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
 ## [Unreleased]
+- Fixed: a drop that stopped earning after the 15 extra minutes is no longer picked again after every hourly inventory reload (the same campaign used to waste 15 minutes each hour); it is skipped for 6 hours or until Twitch reports real progress or it is claimed.
+- Fixed: the farmer no longer picks a campaign whose drops cannot finish before it ends and moves on to the next one (a manually forced game is still farmed), and the "Queue deadline" line is written to the log even when notifications are off, once per campaign.
+- Fixed: while nothing can be farmed the idle check slows down from 2 to 5, 10 and 15 minutes and speeds back up as soon as something can be farmed, and an unchanged catalog is no longer rebuilt and rewritten on every inventory reload.
 
 ## [4.4.8] - 2026-12-03
 - Hidden in the tray the app no longer loads the computer: the window page is suspended (it kept running at 16-38% CPU since 3.x because the suspend always failed silently), a `--minimized` start does not create the window page until it is first opened, and a hidden page no longer polls the service. Measured: 0-0.5% CPU and about 30 MB for the page after a minute in the tray.
