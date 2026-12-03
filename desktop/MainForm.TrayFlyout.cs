@@ -1,4 +1,5 @@
 
+using System.ComponentModel;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -25,6 +26,22 @@ namespace TwitchDropsSentinel
 
         [DllImport("user32.dll")]
         private static extern bool IsIconic(IntPtr hWnd);
+
+        private const int SW_HIDE = 0;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPLACEMENT
+        {
+            public int length, flags, showCmd;
+            public Point ptMinPosition, ptMaxPosition;
+            public RECT rcNormalPosition;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
 
         [DllImport("shcore.dll")]
         private static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
@@ -81,6 +98,22 @@ namespace TwitchDropsSentinel
             if (next != style) SetWindowLong(Handle, GWL_EXSTYLE, next); // no handle re-creation; the window is hidden, so the taskbar button never appears
         }
 
+        /// <summary>Sets where a minimised window comes back to, keeping it hidden and minimised.</summary>
+        private void SetRestoreRect(Rectangle rect)
+        {
+            var wp = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>() };
+            if (!GetWindowPlacement(Handle, ref wp))
+            {
+                LogDesktopError("flyout: GetWindowPlacement", new Win32Exception(Marshal.GetLastWin32Error()));
+                return;
+            }
+            // screen coordinates, not workspace ones: the window already has WS_EX_TOOLWINDOW
+            wp.rcNormalPosition = new RECT { Left = rect.Left, Top = rect.Top, Right = rect.Right, Bottom = rect.Bottom };
+            wp.showCmd = SW_HIDE;
+            if (!SetWindowPlacement(Handle, ref wp))
+                LogDesktopError("flyout: SetWindowPlacement", new Win32Exception(Marshal.GetLastWin32Error()));
+        }
+
         private void PlaceFlyout(Rectangle rect) =>
             SetWindowPos(Handle, IntPtr.Zero, rect.X, rect.Y, rect.Width, rect.Height, SWP_NOZORDER | SWP_NOACTIVATE);
 
@@ -135,8 +168,10 @@ namespace TwitchDropsSentinel
                 }
                 PostFlyoutMode(true);
 
+                // hidden after Win+D / Win+M, or since a --minimized start, the window is still iconic: point its restore position at
+                // the flyout while it is hidden, then restore it, as RestoreFromTray does (no frame at the old bounds)
+                if (IsIconic(Handle)) SetRestoreRect(rect);
                 Show();
-                // hidden after Win+D / Win+M (or a minimize that bypassed SC_MINIMIZE) the window is still iconic: restore it, as RestoreFromTray does
                 if (IsIconic(Handle)) ShowWindow(Handle, SW_RESTORE);
                 PlaceFlyout(rect); // a first Show (or the restore) may move the window to its start position
                 SetForegroundWindow(Handle);
