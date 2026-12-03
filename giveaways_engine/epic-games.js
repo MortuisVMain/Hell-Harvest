@@ -6,9 +6,10 @@ import { existsSync, writeFileSync } from 'fs';
 import { resolve, jsonDb, datetime, filenamify, prompt, notify, html_game_list, handleSIGINT, recordClaimStat, getStatsSummary, loginHint, markSignedIn, markSignedOut } from './src/util.js';
 import { cfg } from './src/config.js';
 import { clickOnlyIfFree } from './src/checkout.js';
-import { CTA_SELECTOR, acceptEuAgreement, acceptEulaIfShown, clickGetIfFree, confirmEpicAccount, isEpicLoginPage, enterParentalPin, fetchFreePromoSlugs, pageOrderTarget, slugFromUrl, promoFreeForPage, recordRefusal, settleModals } from './src/orders.js';
+import { acceptEuAgreement, acceptEulaIfShown, clickGetIfFree, confirmEpicAccount, isEpicLoginPage, enterParentalPin, fetchFreePromoSlugs, pageOrderTarget, slugFromUrl, promoFreeForPage, recordRefusal, settleModals } from './src/orders.js';
 import { writeRunReport } from './src/runsummary.js';
 import { findEpicHundredOff, scanDue } from './src/discounts.js';
+import { claimFailureLine, isBrowserGone, locatePurchaseButton, saveClaimDiagnostics, waitForClaimButton } from './src/epic_page.js';
 
 const screenshot = (...a) => resolve(cfg.dir.screenshots, 'epic-games', ...a);
 
@@ -260,18 +261,23 @@ try {
   for (const url of urls) {
     if (cfg.time) console.time('claim game');
     await ensureAgeCookies(context);
-    await page.goto(url); // , { waitUntil: 'domcontentloaded' });
-    // when loading, the button text is empty -> need to wait for some text {'get', 'in library', 'requires base game', 'получить', 'в библиотеке'}
-    await page.waitForFunction(() => {
-      // eslint-disable-next-line no-undef
-      const btn = document.querySelector('button[data-testid="purchase-cta-button"], button[class*="sidebarBuyButton"]') ||
-        Array.from(document.querySelectorAll('button')).find(b => /(get|получить|in library|в библиотеке|requires base game)/i.test(b.textContent));
-      return btn && btn.textContent.trim().length > 0 && btn.textContent.trim() != 'Loading';
-    });
-    // Only Epic's call to action may be "Get"-clicked; the wider locator is a fallback to read the state of the page
-    const ctaBtn = page.locator(CTA_SELECTOR).first();
-    const purchaseBtn = await ctaBtn.count() ? ctaBtn : page.locator('button:has-text("Get"), button:has-text("Получить"), button:has-text("In Library"), button:has-text("В библиотеке")').first();
-    const btnText = (await purchaseBtn.innerText()).toLowerCase().trim(); // barrier to block until page is loaded
+    let purchaseBtn, btnText;
+    try {
+      await page.goto(url); // , { waitUntil: 'domcontentloaded' });
+      await waitForClaimButton(page); // reloads once; a second failure ends only this game
+      // Only Epic's call to action may be "Get"-clicked; the wider locator is a fallback to read the state of the page
+      purchaseBtn = await locatePurchaseButton(page);
+      btnText = (await purchaseBtn.innerText()).toLowerCase().trim(); // barrier to block until page is loaded
+    } catch (err) {
+      // A page that never shows its button (challenge, error page) must not end the run: log, keep evidence, go on
+      if (isBrowserGone(err)) throw err; // nothing left to open: the outer catch ends the run at once
+      console.error(claimFailureLine(null, url, err));
+      await saveClaimDiagnostics(page, { screenshotPath: screenshot('failed', `${slugFromUrl(url)}_${filenamify(datetime())}.png`) });
+      process.exitCode ||= 1; // unlike the other per-game failures this one leaves no db entry (the page could not be read at all), so the exit code is what makes the UI warn
+      notify_games.push({ title: slugFromUrl(url), url, status: 'failed' });
+      if (cfg.time) console.timeEnd('claim game');
+      continue;
+    }
 
     // Handle mature content / 18+ age verification gate automatically without hanging
     const continueLoc = page.locator('button:has-text("Continue"), button:has-text("Продолжить"), button:has-text("View Product"), button:has-text("I Understand")');
@@ -370,7 +376,7 @@ try {
     } else { // GET
       // Only a plain "Get" / "Получить" on a page without a paid total is clicked; "Buy Now", "$9.99" and the rest are refused
       // and only if Epic's promotions list or the price block next to the button says this game is free (unknown is refused)
-      const getResult = await clickGetIfFree(ctaBtn, btnText, page, { promoFree: promoFreeForPage(promoSlugs, page.url()) });
+      const getResult = await clickGetIfFree(purchaseBtn, btnText, page, { promoFree: promoFreeForPage(promoSlugs, page.url()) });
       if (getResult.refused) {
         recordRefusal(db.data[user][game_id], notify_game, getResult);
         if (cfg.time) console.timeEnd('claim game');

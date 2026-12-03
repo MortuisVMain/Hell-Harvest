@@ -5745,8 +5745,8 @@ var launchAuto = async (launch, options, auto, platform, log) => {
       log.warn(`[WARN] Browser "${browserLabel(name)}" is not available on this system.`);
     }
   }
-  const firstLine = String(last?.message ?? "").split("\n")[0];
-  const message = `[SENTINEL] \u2715 \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043D\u0430\u0439\u0442\u0438 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u0434\u043B\u044F \u0440\u0430\u0437\u0434\u0430\u0447 (${firstLine}). \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0435 Microsoft Edge \u0438\u043B\u0438 Google Chrome \u043B\u0438\u0431\u043E \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xAB\u0412\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Chromium\xBB (\u043E\u043D \u0441\u043A\u0430\u0447\u0430\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437) \u0432 \u043E\u043A\u043D\u0435 \xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u044C\xBB \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0420\u0430\u0437\u0434\u0430\u0447\u0438\xBB.`;
+  const firstLine2 = String(last?.message ?? "").split("\n")[0];
+  const message = `[SENTINEL] \u2715 \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043D\u0430\u0439\u0442\u0438 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u0434\u043B\u044F \u0440\u0430\u0437\u0434\u0430\u0447 (${firstLine2}). \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0435 Microsoft Edge \u0438\u043B\u0438 Google Chrome \u043B\u0438\u0431\u043E \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \xAB\u0412\u0441\u0442\u0440\u043E\u0435\u043D\u043D\u044B\u0439 Chromium\xBB (\u043E\u043D \u0441\u043A\u0430\u0447\u0430\u0435\u0442\u0441\u044F \u043E\u0434\u0438\u043D \u0440\u0430\u0437) \u0432 \u043E\u043A\u043D\u0435 \xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u044C\xBB \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0420\u0430\u0437\u0434\u0430\u0447\u0438\xBB.`;
   log.error(message);
   throw new BrowserUnavailableError(message);
 };
@@ -5757,8 +5757,8 @@ var launchWithPolicy = async ({ launch, options, browser, platform, install, log
     return await launch({ ...options, channel: browser });
   } catch (error) {
     if (!isChannelError(error)) throw error;
-    const firstLine = String(error.message).split("\n")[0];
-    const message = `[SENTINEL] \u2715 \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \xAB${browserLabel(browser)}\xBB, \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u0434\u043B\u044F \u0440\u0430\u0437\u0434\u0430\u0447 (${firstLine}). \u0414\u0440\u0443\u0433\u043E\u0439 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043F\u043E\u0434\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F. \u0421\u043C\u0435\u043D\u0438\u0442\u0435 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u0432 \u043E\u043A\u043D\u0435 \xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u044C\xBB \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0420\u0430\u0437\u0434\u0430\u0447\u0438\xBB.`;
+    const firstLine2 = String(error.message).split("\n")[0];
+    const message = `[SENTINEL] \u2715 \u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u044C \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \xAB${browserLabel(browser)}\xBB, \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u0434\u043B\u044F \u0440\u0430\u0437\u0434\u0430\u0447 (${firstLine2}). \u0414\u0440\u0443\u0433\u043E\u0439 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u043D\u0435 \u043F\u043E\u0434\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F. \u0421\u043C\u0435\u043D\u0438\u0442\u0435 \u0431\u0440\u0430\u0443\u0437\u0435\u0440 \u0432 \u043E\u043A\u043D\u0435 \xAB\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u044C\xBB \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0420\u0430\u0437\u0434\u0430\u0447\u0438\xBB.`;
     log.error(message);
     throw new BrowserUnavailableError(message);
   }
@@ -7219,6 +7219,78 @@ var findEpicHundredOff = async (page2) => {
   return epicHundredOffCards(cards).map((slug) => ({ title: slug, slug, url: `https://store.epicgames.com/en-US/p/${slug}` }));
 };
 
+// src/epic_page.js
+var GET_LABEL = /^\s*(?:get|получить)\s*$/i;
+var MAX_BUTTONS = 15;
+var RETRY_TIMEOUT_MS = 2e4;
+var firstLine = (err) => String(err?.message ?? err).split(/\r?\n/)[0];
+var waitForClaimButton = async (page2, { retryTimeout = RETRY_TIMEOUT_MS, warn = console.warn } = {}) => {
+  const ready = () => {
+    const btn = document.querySelector('button[data-testid="purchase-cta-button"], button[class*="sidebarBuyButton"]') || // eslint-disable-next-line no-undef
+    Array.from(document.querySelectorAll("button")).find((b) => /(get|получить|in library|в библиотеке|requires base game)/i.test(b.textContent));
+    return btn && btn.textContent.trim().length > 0 && btn.textContent.trim() != "Loading";
+  };
+  try {
+    await page2.waitForFunction(ready);
+  } catch (err) {
+    warn(`  The claim button did not show up (${firstLine(err)}); reloading the page once...`);
+    await page2.reload();
+    await page2.waitForFunction(ready, void 0, { timeout: retryTimeout });
+  }
+};
+var STATE_LABEL = /^\s*(?:in library|в библиотеке|requires base game|требуется базовая игра|buy now|buy|купить сейчас|купить|pre-?purchase)\s*$|[$€£¥₽₹]\s*\d|\d[\d.,\s]*[$€£¥₽₹]|\d+[.,]\d{2}/i;
+var locatePurchaseButton = async (page2) => {
+  const cta = page2.locator(CTA_SELECTOR).first();
+  if (await cta.count()) return cta;
+  const state = page2.locator("button").filter({ hasText: STATE_LABEL }).first();
+  if (await state.count()) return state;
+  const getButtons = page2.locator("button").filter({ hasText: GET_LABEL });
+  const gets = await getButtons.count();
+  if (gets > 1) throw new Error(`${gets} buttons say "Get" and none is Epic's call to action; nothing was clicked`);
+  if (gets === 1) return getButtons.first();
+  return page2.locator('button:has-text("Get"), button:has-text("\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C"), button:has-text("In Library"), button:has-text("\u0412 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435")').first();
+};
+var isBrowserGone = (err) => /has been closed|Target closed|Browser closed/i.test(String(err?.message ?? err));
+var describePage = async (page2) => {
+  const url = (() => {
+    try {
+      return page2.url();
+    } catch (err) {
+      return `(unreadable: ${firstLine(err)})`;
+    }
+  })();
+  let title;
+  try {
+    title = await page2.title();
+  } catch (err) {
+    title = `(unreadable: ${firstLine(err)})`;
+  }
+  let buttons = [];
+  try {
+    buttons = await page2.evaluate((max) => Array.from(
+      // eslint-disable-next-line no-undef
+      document.querySelectorAll("button"),
+      (b) => (b.innerText || "").replace(/\s+/g, " ").trim()
+    ).filter(Boolean).slice(0, max), MAX_BUTTONS);
+  } catch (err) {
+    console.warn(`  Cannot list the buttons of the page: ${firstLine(err)}`);
+  }
+  return { url, title, buttons: buttons.slice(0, MAX_BUTTONS) };
+};
+var saveClaimDiagnostics = async (page2, { screenshotPath, log = console.log, warn = console.warn } = {}) => {
+  const { url, title, buttons } = await describePage(page2);
+  log(`  Page: ${url}`);
+  log(`  Title: ${title}`);
+  log(`  Buttons: ${buttons.length ? buttons.map((b) => `"${b}"`).join(", ") : "(none)"}`);
+  try {
+    await page2.screenshot({ path: screenshotPath, fullPage: true });
+    log(`  Screenshot: ${screenshotPath}`);
+  } catch (err) {
+    warn(`  Could not save a screenshot: ${firstLine(err)}`);
+  }
+};
+var claimFailureLine = (title, url, err) => `  Could not open the claim button for ${title || url}: ${firstLine(err)}`;
+
 // epic-games.js
 var screenshot = (...a) => resolve(cfg.dir.screenshots, "epic-games", ...a);
 var URL_CLAIM = "https://store.epicgames.com/en-US/free-games";
@@ -7435,14 +7507,21 @@ try {
   for (const url of urls) {
     if (cfg.time) console.time("claim game");
     await ensureAgeCookies(context);
-    await page.goto(url);
-    await page.waitForFunction(() => {
-      const btn = document.querySelector('button[data-testid="purchase-cta-button"], button[class*="sidebarBuyButton"]') || Array.from(document.querySelectorAll("button")).find((b) => /(get|получить|in library|в библиотеке|requires base game)/i.test(b.textContent));
-      return btn && btn.textContent.trim().length > 0 && btn.textContent.trim() != "Loading";
-    });
-    const ctaBtn = page.locator(CTA_SELECTOR).first();
-    const purchaseBtn = await ctaBtn.count() ? ctaBtn : page.locator('button:has-text("Get"), button:has-text("\u041F\u043E\u043B\u0443\u0447\u0438\u0442\u044C"), button:has-text("In Library"), button:has-text("\u0412 \u0431\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0435")').first();
-    const btnText = (await purchaseBtn.innerText()).toLowerCase().trim();
+    let purchaseBtn, btnText;
+    try {
+      await page.goto(url);
+      await waitForClaimButton(page);
+      purchaseBtn = await locatePurchaseButton(page);
+      btnText = (await purchaseBtn.innerText()).toLowerCase().trim();
+    } catch (err) {
+      if (isBrowserGone(err)) throw err;
+      console.error(claimFailureLine(null, url, err));
+      await saveClaimDiagnostics(page, { screenshotPath: screenshot("failed", `${slugFromUrl(url)}_${filenamify(datetime())}.png`) });
+      process.exitCode ||= 1;
+      notify_games.push({ title: slugFromUrl(url), url, status: "failed" });
+      if (cfg.time) console.timeEnd("claim game");
+      continue;
+    }
     const continueLoc = page.locator('button:has-text("Continue"), button:has-text("\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C"), button:has-text("View Product"), button:has-text("I Understand")');
     if (await continueLoc.count() > 0) {
       console.log("  This game contains mature content recommended only for ages 18+ (Auto-Bypassing)");
@@ -7540,7 +7619,7 @@ try {
       if (!db.data[user][game_id].status || db.data[user][game_id].status === "failed") db.data[user][game_id].status = "failed:requires-base-game";
       console.log("  The base game is not queued automatically. Claim it first, then run again.");
     } else {
-      const getResult = await clickGetIfFree(ctaBtn, btnText, page, { promoFree: promoFreeForPage(promoSlugs, page.url()) });
+      const getResult = await clickGetIfFree(purchaseBtn, btnText, page, { promoFree: promoFreeForPage(promoSlugs, page.url()) });
       if (getResult.refused) {
         recordRefusal(db.data[user][game_id], notify_game, getResult);
         if (cfg.time) console.timeEnd("claim game");

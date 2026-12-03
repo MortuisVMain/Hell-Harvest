@@ -3922,6 +3922,17 @@ console.log(JSON.stringify({ states, paid, waits }));
     assert out["waits"] == {"stable": True, "flicker": False, "blank": False}, f"zero must hold on the page: {out['waits']}"
 
 
+def test_epic_game_page_failure_does_not_end_the_run():
+    print("[epic-resilience] One Epic game page without a button is retried once, logged with evidence, and the run goes on...")
+    node = shutil.which("node")
+    if node is None:
+        print("      SKIP: Node.js is missing, the engine tests cannot run")
+        return
+    res = subprocess.run([node, "--test", str(WORKSPACE / "tools" / "engine_tests" / "epic_claim_resilience.test.mjs")],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert res.returncode == 0, "engine tests failed:\n" + res.stdout[-2500:] + "\n" + res.stderr[-800:]
+
+
 def test_no_order_without_a_confirmed_free_total():
     print("[no-paid-orders] Epic and Fab order only at a confirmed free total; a refusal is never listed as claimed...")
     node = shutil.which("node")
@@ -9134,6 +9145,7 @@ if __name__ == "__main__":
         test_giveaways_setup_failure_and_engine_stdin,
         test_unity_orders_only_at_a_clear_zero_total,
         test_no_order_without_a_confirmed_free_total,
+        test_epic_game_page_failure_does_not_end_the_run,
         test_switch_account_forgets_only_that_store,
         test_giveaways_readiness_says_what_is_left,
         test_engine_install_button_does_not_start_a_claim,
