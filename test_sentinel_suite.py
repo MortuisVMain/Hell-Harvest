@@ -6428,7 +6428,7 @@ def test_reward_campaigns_unit_tests():
 # core unit test modules for features outside the reward and steam_idle packages; each is a plain unittest module
 CORE_UNIT_MODULES = [
     "test_queue_deadline", "test_profile_restore", "test_update_channel", "test_farm_schedule",
-    "test_webhooks", "test_signin_watch", "test_update_rollback",
+    "test_webhooks", "test_signin_watch", "test_update_rollback", "test_sync_catalog_once", "test_log_handlers",
     "test_android_login", "test_android_login_flow", "test_android_login_route", "test_tv_channel_discovery",
 ]
 
@@ -8006,7 +8006,7 @@ def test_service_log_file_rotates_and_stays_utf8():
 
     # The service itself logs through it, to the same path as before
     service_py = src_text(WORKSPACE / "core" / "sentinel_service.py")
-    assert 'make_file_log_handler(CORE_DIR / "sentinel_service.log")' in service_py
+    assert 'build_log_handlers(CORE_DIR / "sentinel_service.log", is_hosted())' in service_py
     assert "logging.FileHandler(CORE_DIR" not in service_py, "a plain FileHandler grows forever (70 MB seen)"
     # Rotated copies are runtime data too: not committed, not packaged into a release
     ignore = (WORKSPACE / ".gitignore").read_text(encoding="utf-8")
