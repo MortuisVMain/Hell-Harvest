@@ -2234,3 +2234,53 @@ button.sidle-card-body:focus-visible { outline: 2px solid var(--led-mint); outli
 .sidle-log-line.error .sidle-log-level, .sidle-log-line.error .sidle-log-text { color: var(--led-rose); }
 .sidle-log-empty { margin: 0; color: var(--text-muted); font-family: var(--font-ui); }
 @media (prefers-reduced-motion: reduce) { .sidle-root, .sidle-root * { animation: none !important; transition: none !important; } }
+
+/* ==========================================================================
+   TRAY FLYOUT (380x640 DIP window above the tray icon; src/components/TrayFlyout.tsx, host: desktop/MainForm.TrayFlyout.cs)
+   ========================================================================== */
+body.flyout-active-body { padding: 0 !important; margin: 0 !important; overflow: hidden !important; background: #050608 !important; }
+body.flyout-active-body #root { width: 100vw !important; height: 100vh !important; padding: 0 !important; margin: 0 !important; align-items: stretch !important; justify-content: stretch !important; }
+.field-chassis.flyout-mode { width: 100vw !important; height: 100vh !important; max-width: 100vw !important; max-height: 100vh !important; border-radius: 0 !important; padding: 0 !important; margin: 0 !important; gap: 0 !important; box-shadow: none !important; }
+.tf { display: flex; flex-direction: column; gap: 16px; height: 100%; min-height: 0; padding: 16px; box-sizing: border-box; font-family: var(--font-ui); color: var(--text-primary); }
+.tf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 32px; flex: none; }
+.tf-title { margin: 0; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; line-height: 24px; }
+.tf-farm { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-md); background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.tf-farm:hover { background: var(--bg-row-hover); }
+.tf-farm:focus-visible, .tf .tactile-btn:focus-visible { outline: 2px solid var(--led-mint); outline-offset: 2px; }
+.tf-farm[aria-checked="true"] { color: var(--text-primary); }
+.tf-switch { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--bg-well); border: 1px solid var(--border-main); box-sizing: border-box; flex: none; }
+.tf-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--text-muted); }
+.tf-farm[aria-checked="true"] .tf-switch { background: var(--led-mint); border-color: var(--led-mint); }
+.tf-farm[aria-checked="true"] .tf-switch::after { left: 18px; background: var(--cta-text); }
+.tf-now { display: flex; flex-direction: column; gap: 10px; flex: none; }
+.tf-now-top { display: flex; gap: 12px; }
+.tf-cover { width: 64px; height: 86px; flex: none; border-radius: 8px; overflow: hidden; background: var(--bg-well); border: 1px solid var(--border-subtle); box-sizing: border-box; }
+.tf-cover-sm { width: 32px; height: 42px; border-radius: 4px; }
+.tf-cover-sm span { font-size: var(--fs-xs) !important; letter-spacing: 0 !important; }
+.tf-now-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tf-now-name { font-size: var(--fs-md); font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tf-sub { font-size: var(--fs-xs); line-height: 18px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tf-fig { display: flex; align-items: baseline; gap: 8px; margin-top: auto; min-width: 0; }
+.tf-fig-num { font-size: 1.75rem; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.tf-stages { display: grid; gap: 4px; }
+.tf-seg { height: 8px; border-radius: 999px; background: var(--bg-well); border: 1px solid var(--border-subtle); box-sizing: border-box; overflow: hidden; }
+.tf-seg i { display: block; height: 100%; background: var(--led-mint); border-radius: 999px; }
+.tf-stage-line { font-size: var(--fs-xs); line-height: 18px; color: var(--text-secondary); margin-top: -2px; }
+.tf-idle { min-height: 86px; justify-content: center; }
+.tf-notice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; flex: none; border-radius: var(--radius-md); background: color-mix(in srgb, var(--led-amber) 14%, transparent); border: 1px solid color-mix(in srgb, var(--led-amber) 40%, transparent); font-size: var(--fs-xs); }
+.tf-notice .ui-icon { color: var(--led-amber); }
+.tf-notice p { margin: 0; flex: 1; min-width: 0; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tf-notice .tactile-btn { text-decoration: none; }
+.tf-next { display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.tf-cap { font-size: var(--fs-xs); font-weight: 600; line-height: 18px; color: var(--text-secondary); margin-bottom: 4px; }
+.tf-empty { white-space: normal; }
+.tf-next-row { display: flex; align-items: center; gap: 12px; height: 48px; min-width: 0; }
+.tf-next-row + .tf-next-row { border-top: 1px solid var(--border-subtle); }
+.tf-next-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex: none; }
+.tf-foot .tactile-btn { min-height: 36px; }
+.tf-foot > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: no-preference) {
+  .tf-seg i { transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+  .tf-switch, .tf-switch::after { transition: background-color 0.15s ease, left 0.15s ease; }
+}

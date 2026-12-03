@@ -25,6 +25,7 @@
 // ?tabsoff=shelf,giveaways,steamidle,dimmer serves settings with those header tabs turned off (giveaways through giveaways_enabled: false, the others through disabled_tabs); any subset works. window.__fixtureSettings is the settings object the next state poll serves: change disabled_tabs on it to turn a tab off while the page runs.
 // POST /api/settings merges the posted fields into window.__fixtureSettings, so a switch in Settings holds across state polls. ?steamidlebusy=1|0 sets busy on GET /api/v1/steam-idle/state (default: true while the farm is farming, paused or suspended).
 // ?rewards=1 serves reward_campaigns_enabled: true with six synthetic reward campaigns carrying the farming fields (one with a game, one subs-only, one with a very long name that is done today, one farmable with a guessed category, one with category null, one hidden); ?rewards=empty turns it on with an empty list. Without it the setting is absent (off) and reward_campaigns is [], like the service; switching it in Settings serves the campaigns (or none for empty), as the service does. With it, hidden_reward_campaigns is ['rc6'] and reward_campaign_categories {}; POST /api/settings with those keys, priority_games ('reward:<id>' entries) and POST /api/farm/force|cancel-force behave like the service (force of rc2 (no category), rc3 (done today) answers 400 with a Russian message; rc1/rc4 are accepted and set forced_game and reward_watching); window.__fixturePosts lists every one of these POSTs. reward_daily_slot (default on) and reward_auto_queue (default off) are posted like any setting and held; rc4 shows day 3 of 6 and rc1 shows today's badge received. For the dashboard's watching branch use ?pip=idle (no active drop).
+// ?flyout=1|full|login|link serves the tray flyout view: a fake host that answers APP_READY with {type:'FLYOUT_MODE', enabled:true}, records every page message in window.__hostMessages and delivers window.__hostSend(msg) to the page. 1 is the default state (queue: one link-needed game, one farmable); full queues five farmable games; login serves an unlinked sign-in (oauth_code); link is the default plus the scenario's link-needed game. Combine with ?pip=idle (no drop), ?pip=short, ?tabsoff=giveaways, ?theme=light, ?lang=en. tools/check_tray_flyout.cjs.
 // ?host=1 fakes the WebView2 host: window.chrome.webview.postMessage records every message in window.__hostMessages.
 // ?copies=found|own|empty|hint|error serves the Settings block "Другие копии в автозапуске": found is five findings of three copies (an autostart value, a giveaways task, a shortcut to a deleted folder, a machine-wide value, a running exe; two copies can be imported); own is found with settings and a sign-in of this copy (the import asks first); empty has none; hint is empty with the installer hint; error answers 500. Default: empty without the hint. POSTs land in window.__copiesPosts and remove/close/move change the served state.
 (function () {
@@ -32,6 +33,16 @@
   if (q.get('host') === '1') {
     window.__hostMessages = [];
     window.chrome = Object.assign(window.chrome || {}, { webview: { postMessage: function (m) { window.__hostMessages.push(m); }, addEventListener: function () {}, removeEventListener: function () {} } });
+  }
+  if (q.get('flyout')) {
+    var flyoutHandlers = [];
+    window.__hostMessages = [];
+    window.__hostSend = function (message) { flyoutHandlers.slice().forEach(function (h) { h({ data: message }); }); };
+    window.chrome = Object.assign(window.chrome || {}, { webview: {
+      postMessage: function (m) { window.__hostMessages.push(m); if (m && m.type === 'APP_READY') setTimeout(function () { window.__hostSend({ type: 'FLYOUT_MODE', enabled: true }); }, 0); },
+      addEventListener: function (type, h) { if (type === 'message') flyoutHandlers.push(h); },
+      removeEventListener: function (type, h) { flyoutHandlers = flyoutHandlers.filter(function (x) { return x !== h; }); },
+    } });
   }
   if (q.get('grace') && isFinite(Number(q.get('grace')))) window.__SENTINEL_START_GRACE_MS = Number(q.get('grace'));
   var serviceMode = q.get('service'), serviceUpAt = Date.now() + 5000;
@@ -100,6 +111,8 @@
     state.active_drop = null;
     state.watching_channel = null;
   }
+  if (q.get('flyout') === 'full') state.settings.priority_games = [LONG[0], LONG[2], LONG[4], LONG[8], LONG[10]];
+  if (q.get('flyout') === 'login') { state.oauth_code = 'ABCD-EFGH'; state.oauth_uri = 'https://www.twitch.tv/activate'; }
   var tabsOff = (q.get('tabsoff') || '').split(',');
   state.settings.disabled_tabs = tabsOff.filter(function (t) { return t === 'shelf' || t === 'steamidle' || t === 'dimmer'; });
   if (tabsOff.indexOf('giveaways') >= 0) state.settings.giveaways_enabled = false;
@@ -605,6 +618,12 @@
     var path = String(url).replace(/^https?:\/\/[^/]+/, '').split('?')[0];
     if (path.indexOf('/api/v1/steam-idle/') === 0) return steamIdleFetch(path, init, url);
     if (path.indexOf('/api/startup-copies') === 0) return copiesFetch(path, init);
+    // Pause / resume and "next game" (the tray flyout and the dashboard): the pause is held in the served state, both POSTs land in window.__fixturePosts
+    if ((path === '/api/toggle-daemon' || path === '/api/switch-streamer') && init && init.method === 'POST') {
+      window.__fixturePosts.push({ path: path, body: init.body ? JSON.parse(init.body) : {} });
+      if (path === '/api/toggle-daemon') state.hardware.is_paused = !state.hardware.is_paused;
+      return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ status: 'ok', force_paused: state.hardware.is_paused }); }, text: function () { return Promise.resolve('{}'); } });
+    }
     // Farm now: a reward target is refused with a Russian message like the service does (not farmable, done today, earned)
     if ((path === '/api/farm/force' || path === '/api/farm/cancel-force') && init && init.method === 'POST') {
       var farmBody = init.body ? JSON.parse(init.body) : {};
