@@ -3,6 +3,7 @@
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
 ## [Unreleased]
+- Tray flyout: a single click on the tray icon opens a small window above it (380x640) with the reward being farmed (cover, drop, game and channel, minutes left, stage bars), a notice only when you are needed (Twitch sign-in lost, an account to link) and the next games in the queue with the watch time left. It has a farming switch and Pause/Resume, Next, Giveaways and Open buttons, closes on Esc, a click elsewhere or a second click on the icon, and hides back to the tray, so the page is suspended again. A double click on the icon still opens the full window. The flyout size and position are never saved.
 - Fixed: a drop that stopped earning after the 15 extra minutes is no longer picked again after every hourly inventory reload (the same campaign used to waste 15 minutes each hour); it is skipped for 6 hours or until Twitch reports real progress or it is claimed.
 - Fixed: the farmer no longer picks a campaign whose drops cannot finish before it ends and moves on to the next one (a manually forced game is still farmed), and the "Queue deadline" line is written to the log even when notifications are off, once per campaign.
 - Fixed: while nothing can be farmed the idle check slows down from 2 to 5, 10 and 15 minutes and speeds back up as soon as something can be farmed, and an unchanged catalog is no longer rebuilt and rewritten on every inventory reload.

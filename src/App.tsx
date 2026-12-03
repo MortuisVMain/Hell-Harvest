@@ -22,6 +22,7 @@ import { HistoryModal } from './components/HistoryModal';
 import { ServiceDiagnosticsPanel } from './components/ServiceDiagnosticsPanel';
 import { CommandPalette } from './components/CommandPalette';
 import { PipMiniDeck } from './components/PipMiniDeck';
+import { TrayFlyout } from './components/TrayFlyout';
 import { useModalFocus } from './hooks/useModalFocus';
 import { resolveGameBoxArt } from './utils/gameBoxArts';
 
@@ -245,6 +246,9 @@ export const App: React.FC = () => {
 
   const [isPipMode, setIsPipMode] = useState(false);
 
+  // The host shows this window as the tray flyout (borderless, 380x640): the page renders TrayFlyout instead of the shell; never persisted
+  const [isFlyout, setIsFlyout] = useState(false);
+
   const [isTopMost, setIsTopMost] = useState(false);
 
   const [isNightGuard, setIsNightGuard] = useState(false);
@@ -259,7 +263,13 @@ export const App: React.FC = () => {
 
       const msg = e.data || (typeof e === 'object' && e);
 
-      if (msg?.type === 'WINDOW_STATE_CHANGED') {
+      if (msg?.type === 'FLYOUT_MODE') {
+
+        setIsFlyout(Boolean(msg.enabled));
+
+        if (!msg.enabled && msg.tab === 'giveaways') setSelectedTab('giveaways'); // the flyout's "Раздачи" opened the window
+
+      } else if (msg?.type === 'WINDOW_STATE_CHANGED') {
 
         const isMax = Boolean(msg.isMaximized);
 
@@ -844,6 +854,8 @@ export const App: React.FC = () => {
 
     const handleKeyDown = (e: KeyboardEvent) => {
 
+      if (isFlyout) return; // the flyout has its own keys (Esc closes it); Ctrl+M must not start the mini window from it
+
       // Don't trigger shortcuts if typing in input
 
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
@@ -910,7 +922,17 @@ export const App: React.FC = () => {
 
     return () => window.removeEventListener('keydown', handleKeyDown);
 
-  }, [handleManualRefresh, handleCancelForceFarm, isPipMode, sentinelState.forced_game, shownTabsKey]);
+  }, [handleManualRefresh, handleCancelForceFarm, isPipMode, isFlyout, sentinelState.forced_game, shownTabsKey]);
+
+
+
+  useEffect(() => {
+
+    document.body.classList.toggle('flyout-active-body', isFlyout);
+
+    return () => document.body.classList.remove('flyout-active-body');
+
+  }, [isFlyout]);
 
 
 
@@ -1045,6 +1067,27 @@ export const App: React.FC = () => {
 
 
 
+
+  if (isFlyout) {
+    const hostPost = (message: Record<string, unknown>) => {
+      const wv = (window as any).chrome?.webview;
+      if (wv && typeof wv.postMessage === 'function') wv.postMessage(message);
+    };
+    return (
+      <div className="field-chassis flyout-mode" id="chassis" data-theme={theme}>
+        <TrayFlyout
+          state={sentinelState}
+          connectionPhase={connectionPhase}
+          onToggleFarm={handleToggleDaemon}
+          onNext={() => handleSwitchStreamer(true)}
+          onOpen={() => hostPost({ type: 'FLYOUT_OPEN' })}
+          onOpenGiveaways={shownTabs.includes('giveaways') ? () => hostPost({ type: 'FLYOUT_OPEN', tab: 'giveaways' }) : undefined}
+          onSignIn={() => hostPost({ type: 'FLYOUT_OPEN', then: 'twitch_login' })}
+          onClose={() => hostPost({ type: 'FLYOUT_CLOSE' })}
+        />
+      </div>
+    );
+  }
 
   return (
 
