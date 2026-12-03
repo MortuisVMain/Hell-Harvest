@@ -121,6 +121,7 @@ TopicProcess: TypeAlias = "abc.Callable[[int, JsonType], Any]"
 # Values
 MAX_INT = sys.maxsize
 MAX_EXTRA_MINUTES = 15
+CAPPED_DROP_MEMORY = 6 * 3600  # seconds a drop that hit the extra-minutes cap stays out across inventory reloads
 BASE_TOPICS = 6
 MAX_WEBSOCKETS = 8
 WS_TOPICS_LIMIT = 50

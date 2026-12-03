@@ -605,6 +605,25 @@ def queue_deadline_risks(rows: list, now: datetime) -> list:
     return risks
 
 
+IDLE_WAITS = (120, 300, 600, 900)  # seconds between inventory reloads while nothing can be farmed
+
+
+class IdleBackoff:
+    """IDLE standby wait: grows 120 -> 300 -> 600 -> 900 s on consecutive idle cycles, reset() when farming is possible again."""
+
+    def __init__(self) -> None:
+        self._step = 0
+
+    def current(self) -> int:
+        return IDLE_WAITS[self._step]
+
+    def advance(self) -> None:
+        self._step = min(self._step + 1, len(IDLE_WAITS) - 1)
+
+    def reset(self) -> None:
+        self._step = 0
+
+
 def format_minutes_ru(minutes: float) -> str:
     """'2 ч 05 мин', '45 мин', '3 дн 4 ч' for toasts and logs."""
     total = max(0, int(round(minutes)))

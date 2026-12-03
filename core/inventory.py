@@ -475,6 +475,8 @@ class TimedDrop(BaseDrop):
             # NOTE: This may be a bad idea, as it invalidates the can_earn status
             # and provides no way to recover from this state until the next reload.
             and self.extra_current_minutes < MAX_EXTRA_MINUTES
+            # a reload recreates the drop and forgets the cap: the engine remembers it
+            and not self._twitch.is_drop_capped(self)
         )
 
     def _on_state_changed(self) -> None:
@@ -495,6 +497,7 @@ class TimedDrop(BaseDrop):
             self.extra_current_minutes += 1
             self._on_state_changed()
             if self.extra_current_minutes >= MAX_EXTRA_MINUTES:
+                self._twitch.mark_drop_capped(self)
                 return True
         return False
 
@@ -503,6 +506,7 @@ class TimedDrop(BaseDrop):
         if result:
             self.real_current_minutes = self.required_minutes
             self.extra_current_minutes = 0
+            self._twitch.capped_drops.pop(self.id, None)
         self._on_state_changed()
         return result
 

@@ -1389,3 +1389,23 @@ def test_the_service_does_not_offer_its_own_safety_zips_as_a_backup_to_restore(t
     fake = _t.SimpleNamespace(_health_context=lambda lang: None)
     names = {p.name for p in s.SentinelSupervisor._fix_context(fake, "ru", object()).actions.list_backups()}
     assert names == {"sentinel_profile_backup_1.zip", "sentinel_profile_before_restore_1.zip"}
+
+
+def test_logs_total_counts_the_rotated_host_logs(tmp_path):
+    ctx = make_ctx(tmp_path)
+    _sparse(ctx.project_dir / "sentinel_stdout.log.old", 120)
+    _sparse(ctx.project_dir / "sentinel_stderr.log.old", 90)
+    row = one(run(health.check_logs_size(ctx)))
+    assert row["status"] == "warn", "the .old files the desktop host leaves count toward the total"
+
+
+def test_logs_warning_does_not_claim_the_service_holds_the_host_logs_open(tmp_path):
+    ctx = make_ctx(tmp_path)
+    _sparse(ctx.project_dir / "sentinel_stdout.log", 250)
+    row = one(run(health.check_logs_size(ctx)))
+    text = row["detail"] + " " + row["advice"]
+    assert "держит" not in text and "keeps them open" not in text and "не урезает" not in text
+    assert "5" in text, "it says the desktop app rotates these files at 5 MB"
+    ctx_en = make_ctx(tmp_path, lang="en")
+    row = one(run(health.check_logs_size(ctx_en)))
+    assert "rotates" in row["detail"] + row["advice"]

@@ -149,6 +149,11 @@ class CampaignsFetcher:
         """Epoch seconds of the last catalog built from Twitch data (or of the cache it was loaded from); None before any."""
         return self._last_fetch_time or None
 
+    def mark_checked(self) -> None:
+        """Twitch data was re-read and is unchanged: only the freshness time moves."""
+        if self._cached_campaigns:
+            self._last_fetch_time = time.time()
+
     def set_first_party(self, campaigns: list[dict[str, Any]]) -> bool:
         """Take the per-game campaigns built from Twitch's own data as the catalog source (see twitch_catalog)."""
         if not campaigns:
@@ -165,10 +170,11 @@ class CampaignsFetcher:
         logger.info("Catalog now comes from Twitch data: %d games.", len(campaigns))
         return True
 
-    def sync_active_drops(self) -> dict[str, Any]:
-        """Rebuilds the catalog from the current Twitch-sourced campaigns and returns metrics on active drops."""
+    def sync_active_drops(self, rebuild: bool = True) -> dict[str, Any]:
+        """Rebuilds the catalog from the current Twitch-sourced campaigns (unless the caller just did) and returns metrics on active drops."""
         campaigns = self._cached_campaigns
-        self._build_catalog()
+        if rebuild:
+            self._build_catalog()
         active_count = len([g for g in self._cached_catalog if g.get("has_drops")])
         logger.info(_("sentinel", "sync_complete").format(active=active_count, total=len(self._cached_catalog)))
         return {
