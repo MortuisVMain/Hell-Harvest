@@ -165,10 +165,11 @@ class CampaignsFetcher:
         logger.info("Catalog now comes from Twitch data: %d games.", len(campaigns))
         return True
 
-    def sync_active_drops(self) -> dict[str, Any]:
-        """Rebuilds the catalog from the current Twitch-sourced campaigns and returns metrics on active drops."""
+    def sync_active_drops(self, rebuild: bool = True) -> dict[str, Any]:
+        """Rebuilds the catalog from the current Twitch-sourced campaigns (unless the caller just did) and returns metrics on active drops."""
         campaigns = self._cached_campaigns
-        self._build_catalog()
+        if rebuild:
+            self._build_catalog()
         active_count = len([g for g in self._cached_catalog if g.get("has_drops")])
         logger.info(_("sentinel", "sync_complete").format(active=active_count, total=len(self._cached_catalog)))
         return {
