@@ -3,6 +3,7 @@
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
 ## [Unreleased]
+- Tray flyout: a single click on the tray icon opens a small window above it (380x640) with the reward being farmed (cover, drop, game and channel, minutes left, stage bars), a notice only when you are needed (Twitch sign-in lost, an account to link) and the next games in the queue with the watch time left. It has a farming switch and Pause/Resume, Next, Giveaways and Open buttons, closes on Esc, a click elsewhere or a second click on the icon, and hides back to the tray, so the page is suspended again. A double click on the icon still opens the full window. The flyout size and position are never saved.
 
 ## [4.4.8] - 2026-12-03
 - Hidden in the tray the app no longer loads the computer: the window page is suspended (it kept running at 16-38% CPU since 3.x because the suspend always failed silently), a `--minimized` start does not create the window page until it is first opened, and a hidden page no longer polls the service. Measured: 0-0.5% CPU and about 30 MB for the page after a minute in the tray.

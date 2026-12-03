@@ -8658,6 +8658,112 @@ def test_other_copies_cleanup_unit_tests_and_service_wiring():
     print("      Program.cs uses the start-conflict logic: PASS [OK]")
 
 
+def test_tray_flyout_is_wired():
+    print("[tray flyout] Position math (every taskbar side, 100/150%), view model, host wiring, page wiring...")
+    import shutil as _sh
+    sdks = ""
+    if shutil.which("dotnet"):
+        sdks = subprocess.run(["dotnet", "--list-sdks"], capture_output=True, text=True, timeout=60).stdout
+    if not any(line.startswith("10.") for line in sdks.splitlines()):
+        print("      SKIP: the flyout position check needs the .NET SDK 10 (dotnet run); the source checks below still run")
+    else:
+        out_dir = Path(tempfile.mkdtemp(prefix="tray_flyout_check_", dir=SANDBOX))
+        proj = WORKSPACE / "tools" / "tray_flyout_check" / "TrayFlyoutCheck.csproj"
+        res = subprocess.run(
+            ["dotnet", "run", "--project", str(proj), "-c", "Release", "-o", str(out_dir / "bin"),
+             f"-p:BaseIntermediateOutputPath={out_dir / 'obj'}{os.sep}", f"-p:MSBuildProjectExtensionsPath={out_dir / 'obj'}{os.sep}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+        shutil.rmtree(out_dir, ignore_errors=True)
+        assert res.returncode == 0, (res.stdout + res.stderr)[-1500:]
+        assert "ALL TRAY FLYOUT CHECKS PASSED" in res.stdout, res.stdout[-800:]
+        print("      Flyout position check (dotnet run): PASS [OK]")
+
+    esbuild = node_bin("esbuild")
+    node = _sh.which("node")
+    if not esbuild.exists() or node is None:
+        print("      (node/esbuild not available: the view-model check is skipped)")
+    else:
+        out_dir = SANDBOX / "tray_flyout_view_check"
+        out_dir.mkdir(exist_ok=True)
+        res = subprocess.run([str(esbuild), str(WORKSPACE / "src" / "utils" / "trayFlyout.ts"), "--bundle", "--format=esm",
+                              f"--outfile={out_dir / 'trayFlyout.mjs'}"], capture_output=True, text=True, timeout=60, shell=(os.name == "nt"))
+        assert res.returncode == 0, res.stderr
+        driver = out_dir / "driver.mjs"
+        driver.write_text(
+            "globalThis.localStorage = { getItem: () => null, setItem() {} };\n"
+            "const { formatMinutes, flyoutStages, flyoutNow, flyoutQueue, flyoutNotice } = await import('./trayFlyout.mjs');\n"
+            "const game = (name, extra = {}) => ({ id: name, name, is_installed: false, has_drops: true, is_active_now: true, is_account_connected: true, total_drops: 3, claimed_drops: 0, farmable: true, ...extra });\n"
+            "const games = [game('Rust', { remaining_watch_minutes: 105 }), game('Dead by Daylight'), game('Hunt: Showdown 1896', { is_account_connected: false, account_link_url: 'https://example.test/link' }),\n"
+            "               game('Apex Legends', { is_finished: true }), game('Fortnite', { remaining_watch_minutes: 45 }), game('Marvel Rivals'), game('Active One', { total_drops: 3, claimed_drops: 1 })];\n"
+            "const drop = { id: 'd', name: 'Gold Skin', game: 'Active One', current_minutes: 135, required_minutes: 240, progress_percent: 56, remaining_seconds: 6300, channel_name: 'chan', channel_id: '1', is_claimed: false, can_claim: false };\n"
+            "const queue = ['Active One', 'Hunt: Showdown 1896', 'Apex Legends', 'Rust', 'Unknown Game', 'Dead by Daylight', 'Fortnite', 'Marvel Rivals'];\n"
+            "const q = flyoutQueue(queue, games, [], [], [], 'Active One', null);\n"
+            "console.log(JSON.stringify({\n"
+            "  fmt: [formatMinutes(105), formatMinutes(45), formatMinutes(120), formatMinutes(0), formatMinutes(-1), formatMinutes(NaN)],\n"
+            "  stages: [flyoutStages(3, 1, 56), flyoutStages(3, 3, 0), flyoutStages(undefined, 0, 10), flyoutStages(9, 0, 10), flyoutStages(3, 99, 50), flyoutStages(1, 0, 150)],\n"
+            "  now: flyoutNow(drop, games, [], null, null, []),\n"
+            "  idle: flyoutNow(null, games, [], null, null, []),\n"
+            "  rewardOnly: flyoutNow(null, games, [], 'streamer', { id: 'rc1', name: 'Launch Quest' }, [{ id: 'rc1', name: 'Launch Quest', game: 'Some Game', image: 'https://example.test/i.png' }]),\n"
+            "  next: q.next.map((r) => [r.name, r.minutesLeft]),\n"
+            "  link: q.link,\n"
+            "  limited: flyoutQueue(queue, games, [], [], [], null, null, 2).next.length,\n"
+            "  notices: [flyoutNotice(true, false, null, null), flyoutNotice(true, true, 'ABCD', null), flyoutNotice(true, true, null, q.link), flyoutNotice(false, false, null, null), flyoutNotice(true, true, null, null), flyoutNotice(true, false, null, q.link)],\n"
+            "}));\n", encoding="utf-8")
+        run = subprocess.run([node, str(driver)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        assert run.returncode == 0, run.stderr
+        d = json.loads(run.stdout)
+        assert d["fmt"] == ["1 ч 45 мин", "45 мин", "2 ч", "0 мин", "", ""], d["fmt"]
+        s = d["stages"]
+        assert s[0] == {"stageNo": 2, "total": 3, "fills": [100, 56, 0]}, s[0]          # claimed full, the current one as far as it got, the rest empty
+        assert s[1] == {"stageNo": 3, "total": 3, "fills": [100, 100, 100]}, s[1]       # everything claimed: the last stage, never "4 of 3"
+        assert s[2] is None and s[3] is None, s[2:4]                                       # unknown or too many drops: one plain bar instead
+        assert s[4]["fills"] == [100, 100, 100] and s[5]["fills"] == [100], s[4:6]         # claimed above the total and progress above 100 are clamped
+        now = d["now"]
+        assert (now["reward"], now["game"], now["channel"], now["minutesLeft"], now["current"], now["required"]) == ("Gold Skin", "Active One", "chan", 105, 135, 240), now
+        assert now["stages"] == {"stageNo": 2, "total": 3, "fills": [100, 56, 0]}, now["stages"]
+        assert d["idle"] is None, "nothing farmed: no 'now' block, the page says it is waiting"
+        assert d["rewardOnly"]["reward"] == "Launch Quest" and d["rewardOnly"]["minutesLeft"] is None and d["rewardOnly"]["stages"] is None and d["rewardOnly"]["art"], d["rewardOnly"]
+        # the queue skips the current game, a game whose account is not linked, a finished one and one the catalog does not know; the ETA is the catalog's own number or absent
+        assert d["next"] == [["Rust", 105], ["Dead by Daylight", None], ["Fortnite", 45]], d["next"]
+        assert d["link"] == {"game": "Hunt: Showdown 1896", "url": "https://example.test/link"}, d["link"]
+        assert d["limited"] == 2, "the list honours its limit"
+        n = d["notices"]
+        assert n[0] == {"kind": "login"} and n[1] == {"kind": "login"}, n[:2]              # no sign-in, or a device code waiting: the sign-in comes first
+        assert n[2] == {"kind": "link", "game": "Hunt: Showdown 1896", "url": "https://example.test/link"}, n[2]
+        assert n[3] is None and n[4] is None, n[3:5]                                       # service not up yet, or all well: no notice
+        assert n[5] == {"kind": "login"}, n[5]                                              # a lost sign-in outranks a link
+        print("      Flyout view model (esbuild + node): PASS [OK]")
+
+    host = src_text(WORKSPACE / "desktop" / "MainForm.TrayFlyout.cs")
+    form = src_text(WORKSPACE / "desktop" / "MainForm.cs")
+    layout = src_text(WORKSPACE / "desktop" / "TrayFlyoutLayout.cs")
+    assert "WidthDip = 380, HeightDip = 640" in layout, "the flyout is 380x640 DIP"
+    assert "public partial class MainForm : Form" in form, "the flyout lives in the same form (one window, one WebView)"
+    assert "new WebView2" not in host and "CoreWebView2Environment" not in host, "the flyout never creates a second WebView"
+    assert "ShowInTaskbar" not in host and "WS_EX_TOOLWINDOW" in host, "the taskbar button is kept off with the tool-window style, never by re-creating the handle"
+    assert "SystemInformation.DoubleClickTime" in host and "_flyoutClickTimer?.Stop()" in host, "a single click waits for the double-click time, a double click cancels it"
+    assert "_trayIcon.DoubleClick += (s, e) => OnTrayDoubleClick();" in form and "OnTrayClick();" in form, "the tray icon is wired to the flyout"
+    assert "protected override void OnDeactivate" in host and "Keys.Escape" in host, "it closes on a lost focus and on Esc"
+    close = host.split("private void CloseFlyout()", 1)[1].split("}", 1)[0]
+    assert "HideToTray();" in close and "LeaveFlyoutMode(null);" in close, "closing hides through the minimise-to-tray path (the page is suspended again)"
+    assert close.index("LeaveFlyoutMode(null);") < close.index("Hide();") < close.index("RestoreWindowAfterFlyout();") < close.index("HideToTray();"), "bounds come back once the window is hidden and before the page is suspended"
+    assert "if (_flyoutMode) { CloseFlyout(); return; }" in form.split("private void HideToTray()", 1)[1][:200], "every hide path closes the flyout first"
+    assert "if (_flyoutMode)" in form.split("private void RestoreFromTray()", 1)[1][:400], "the full window leaves the flyout first"
+    assert "WindowState == FormWindowState.Minimized || _flyoutMode) return;" in form, "flyout bounds are never written to window_state.json"
+    assert "_isPipMode || _flyoutMode) return;" in form, "moving the flyout never schedules a save"
+    assert "!_isPipMode && !_flyoutMode)" in form, "the flyout has no resize handles"
+    assert "if (_flyoutMode)" in form.split("if (m.Msg == WM_DPICHANGED)", 1)[1][:400] and "ReplaceFlyoutForDpi(newDpiScale)" in form, "a move to a monitor with another DPI re-places the flyout"
+    assert 'type == "FLYOUT_CLOSE"' in form and 'type == "FLYOUT_OPEN"' in form and "if (_flyoutMode) PostFlyoutMode(true);" in form, "page messages and the ready hand-shake"
+    assert 'tab != "giveaways"' in host and 'then == "twitch_login"' in host, "only known tabs and actions come from the page"
+    app = src_text(WORKSPACE / "src" / "App.tsx")
+    assert "msg?.type === 'FLYOUT_MODE'" in app and "if (isFlyout) return;" in app and "<TrayFlyout" in app, "the page renders the flyout view on the host's message"
+    assert "FLYOUT_MODE" in (WORKSPACE / "dist" / "index.html").read_text(encoding="utf-8"), "dist/ is rebuilt with the flyout"
+    view = src_text(WORKSPACE / "src" / "components" / "TrayFlyout.tsx")
+    for label in ("Пауза", "Продолжить", "Следующая", "Раздачи", "Открыть", "Фарм включён"):
+        assert label in view, label
+    print("      Flyout host and page wiring: PASS [OK]")
+
+
 def test_twitch_browser_login_and_redirect_checks():
     print("[android login] TwitchTokenRedirect C# checks, client_id sync, and WebView2 login window hygiene...")
     sdks = ""
@@ -9098,6 +9204,7 @@ if __name__ == "__main__":
         test_health_center_is_wired,
         test_installer_script_keeps_its_promises,
         test_twitch_browser_login_and_redirect_checks,
+        test_tray_flyout_is_wired,
     ]
     # Every gate runs, a failure is reported with its traceback and the run goes on; the summary lists them all.
     # --fail-fast (or SUITE_FAIL_FAST=1) stops at the first failure like before. -k SUBSTR (repeatable) runs only
