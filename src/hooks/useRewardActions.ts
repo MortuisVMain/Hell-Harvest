@@ -11,7 +11,8 @@ interface RewardActionsInput {
   onUpdateSettings: (changes: Partial<SentinelSettings>) => Promise<void> | void;
   onForceFarm?: (target: string) => void;
   onCancelForceFarm?: () => void;
-  onReorderPriority?: (entry: string, direction: 'up' | 'down') => void;
+  onReorder?: (entry: string, direction: 'up' | 'down') => void;
+  canReorder?: (entry: string, direction: 'up' | 'down') => boolean;
   onShowToast?: (message: string) => void;
 }
 
@@ -22,7 +23,7 @@ export type RewardActions = RewardCardActions & {
 
 /** What the reward buttons do: every change goes through the settings the page already saves, farming through the force endpoint. */
 export function useRewardActions(input: RewardActionsInput): RewardActions {
-  const { priorityList, hiddenList, categories, forcedGame, onUpdateSettings, onForceFarm, onCancelForceFarm, onReorderPriority, onShowToast } = input;
+  const { priorityList, hiddenList, categories, forcedGame, onUpdateSettings, onForceFarm, onCancelForceFarm, onReorder, canReorder, onShowToast } = input;
   return useMemo(() => {
     const toast = (message: string) => onShowToast?.(message);
     return {
@@ -50,11 +51,12 @@ export function useRewardActions(input: RewardActionsInput): RewardActions {
         toast(name ? `Категория для "${c.name}": ${name}` : `Категория для "${c.name}" сброшена`);
       },
       blocked: toast,
-      reorder: (c, direction) => onReorderPriority?.(rewardQueueKey(c.id), direction),
+      reorder: (c, direction) => onReorder?.(rewardQueueKey(c.id), direction),
+      canReorder: (c, direction) => canReorder?.(rewardQueueKey(c.id), direction) ?? false,
       removeEntry: (entry) => {
         void onUpdateSettings({ priority_games: priorityList.filter((e) => e !== entry) });
         toast('Запись удалена из очереди');
       },
     };
-  }, [priorityList, hiddenList, categories, forcedGame, onUpdateSettings, onForceFarm, onCancelForceFarm, onReorderPriority, onShowToast]);
+  }, [priorityList, hiddenList, categories, forcedGame, onUpdateSettings, onForceFarm, onCancelForceFarm, onReorder, canReorder, onShowToast]);
 }

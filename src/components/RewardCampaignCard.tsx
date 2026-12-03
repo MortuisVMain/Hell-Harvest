@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent, HTMLAttributes, KeyboardEvent } from 'react';
 import { Ban, ChevronDown, ChevronUp, ExternalLink, Star, Tag, X, Zap } from 'lucide-react';
 import { uiLocale } from '../i18n';
 import type { RewardCampaign } from '../types';
@@ -16,13 +16,17 @@ export interface RewardCardActions {
   saveCategory: (campaign: RewardCampaign, name: string) => void;
   blocked: (reason: string) => void;
   reorder: (campaign: RewardCampaign, direction: 'up' | 'down') => void;
+  canReorder: (campaign: RewardCampaign, direction: 'up' | 'down') => boolean;
 }
+
+/** Drag-and-drop of a queued card: the extra class names and the handlers of the shelf's reorder hook. */
+export interface QueueDrag { className: string; props: HTMLAttributes<HTMLElement> }
 
 interface RewardCampaignCardProps {
   campaign: RewardCampaign;
   layout: 'tile' | 'row';
   queueIndex: number; // position in priority_games, -1 when not queued
-  queueLength: number;
+  queueDrag?: QueueDrag;
   forcedGame?: string | null;
   watching: boolean; // the engine is watching this campaign right now
   userCategory: string; // the category the user set, '' when none
@@ -74,7 +78,7 @@ function CategoryEditor({ campaign, initial, onSave, onClose }: { campaign: Rewa
 }
 
 /** A Twitch reward campaign drawn like a game: the same card shell on the shelf (tile or list row) and the same buttons. */
-export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueLength, forcedGame, watching, userCategory, actions, playClick }: RewardCampaignCardProps) {
+export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueDrag, forcedGame, watching, userCategory, actions, playClick }: RewardCampaignCardProps) {
   const [editing, setEditing] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const categoryButton = useRef<HTMLButtonElement>(null);
@@ -189,7 +193,7 @@ export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueLengt
 
   if (layout === 'row') {
     return (
-      <div className="campaign-row reward-card-row" data-reward-id={c.id}>
+      <div className={`campaign-row reward-card-row ${queueDrag?.className ?? ''}`} data-reward-id={c.id} {...queueDrag?.props}>
         <div className="row-cover"><RewardCover image={c.image} name={c.name} /></div>
         {info}
         {buttons}
@@ -198,7 +202,7 @@ export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueLengt
     );
   }
   return (
-    <div className="cartridge-card reward-card" data-reward-id={c.id}>
+    <div className={`cartridge-card reward-card ${queueDrag?.className ?? ''}`} data-reward-id={c.id} {...queueDrag?.props}>
       {chip}
       <div className="reward-card-cover">
         <RewardCover image={c.image} name={c.name} />
@@ -206,10 +210,10 @@ export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueLengt
       {info}
       {queued && (
         <div className="reward-reorder">
-          <button className="node-chip" style={{ minHeight: '24px', padding: '0 5px' }} disabled={queueIndex === 0} aria-label={`Выше в очереди: ${c.name}`} title="Повысить приоритет (переместить выше в очереди)" onClick={run(() => actions.reorder(c, 'up'))}>
+          <button className="node-chip" style={{ minHeight: '24px', padding: '0 5px' }} disabled={!actions.canReorder(c, 'up')} aria-label={`Выше в очереди: ${c.name}`} title="Повысить приоритет (переместить выше в очереди)" onClick={run(() => actions.reorder(c, 'up'))}>
             <ChevronUp className="ui-icon" aria-hidden="true" focusable="false" />
           </button>
-          <button className="node-chip" style={{ minHeight: '24px', padding: '0 5px' }} disabled={queueIndex === queueLength - 1} aria-label={`Ниже в очереди: ${c.name}`} title="Понизить приоритет (переместить ниже в очереди)" onClick={run(() => actions.reorder(c, 'down'))}>
+          <button className="node-chip" style={{ minHeight: '24px', padding: '0 5px' }} disabled={!actions.canReorder(c, 'down')} aria-label={`Ниже в очереди: ${c.name}`} title="Понизить приоритет (переместить ниже в очереди)" onClick={run(() => actions.reorder(c, 'down'))}>
             <ChevronDown className="ui-icon" aria-hidden="true" focusable="false" />
           </button>
         </div>
@@ -221,7 +225,7 @@ export function RewardCampaignCard({ campaign: c, layout, queueIndex, queueLengt
 }
 
 /** A queued reward campaign that no longer exists: says so and offers to drop the entry. */
-export function RewardGoneCard({ layout, onRemove, playClick }: { layout: 'tile' | 'row'; onRemove: () => void; playClick: () => void }) {
+export function RewardGoneCard({ layout, onRemove, playClick, queueDrag }: { layout: 'tile' | 'row'; onRemove: () => void; playClick: () => void; queueDrag?: QueueDrag }) {
   const body = (
     <>
       <div style={{ minWidth: 0 }}>
@@ -237,14 +241,14 @@ export function RewardGoneCard({ layout, onRemove, playClick }: { layout: 'tile'
   );
   if (layout === 'row') {
     return (
-      <div className="campaign-row reward-card-row">
+      <div className={`campaign-row reward-card-row ${queueDrag?.className ?? ''}`} {...queueDrag?.props}>
         <div className="row-cover"><RewardCover image={null} name="?" /></div>
         {body}
       </div>
     );
   }
   return (
-    <div className="cartridge-card reward-card">
+    <div className={`cartridge-card reward-card ${queueDrag?.className ?? ''}`} {...queueDrag?.props}>
       <span className="new-campaign-chip reward-chip">НАГРАДА</span>
       <div className="reward-card-cover"><RewardCover image={null} name="?" /></div>
       {body}

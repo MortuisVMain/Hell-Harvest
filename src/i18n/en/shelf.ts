@@ -69,6 +69,7 @@ export const SHELF: Record<string, string> = {
   'Нажмите, чтобы открыть страницу привязки аккаунта': 'Click to open the account-link page',
   'Отметить аккаунт как уже привязанный': 'Mark the account as already linked',
   'Кампания началась меньше суток назад.': 'The campaign started less than a day ago.',
+  'в очереди': 'in the queue',
   'Повысить приоритет (переместить выше в очереди)': 'Raise priority (move up in the queue)',
   'Понизить приоритет (переместить ниже в очереди)': 'Lower priority (move down in the queue)',
   'Удалить из списка установленных': 'Remove from the installed list',

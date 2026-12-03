@@ -26,6 +26,7 @@
 // POST /api/settings merges the posted fields into window.__fixtureSettings, so a switch in Settings holds across state polls. ?steamidlebusy=1|0 sets busy on GET /api/v1/steam-idle/state (default: true while the farm is farming, paused or suspended).
 // ?rewards=1 serves reward_campaigns_enabled: true with six synthetic reward campaigns carrying the farming fields (one with a game, one subs-only, one with a very long name that is done today, one farmable with a guessed category, one with category null, one hidden); ?rewards=empty turns it on with an empty list. Without it the setting is absent (off) and reward_campaigns is [], like the service; switching it in Settings serves the campaigns (or none for empty), as the service does. With it, hidden_reward_campaigns is ['rc6'] and reward_campaign_categories {}; POST /api/settings with those keys, priority_games ('reward:<id>' entries) and POST /api/farm/force|cancel-force behave like the service (force of rc2 (no category), rc3 (done today) answers 400 with a Russian message; rc1/rc4 are accepted and set forced_game and reward_watching); window.__fixturePosts lists every one of these POSTs. reward_daily_slot (default on) and reward_auto_queue (default off) are posted like any setting and held; rc4 shows day 3 of 6 and rc1 shows today's badge received. For the dashboard's watching branch use ?pip=idle (no active drop).
 // ?flyout=1|full|login|link serves the tray flyout view: a fake host that answers APP_READY with {type:'FLYOUT_MODE', enabled:true}, records every page message in window.__hostMessages and delivers window.__hostSend(msg) to the page. 1 is the default state (queue: one link-needed game, one farmable); full queues five farmable games; login serves an unlinked sign-in (oauth_code); link is the default plus the scenario's link-needed game. Combine with ?pip=idle (no drop), ?pip=short, ?tabsoff=giveaways, ?theme=light, ?lang=en. tools/check_tray_flyout.cjs.
+// ?queue=<n>|risk|riskpin serves a farm queue of n catalog games (default 3); risk is the 14 games in an order where one late game can be raised to make its deadline.
 // ?host=1 fakes the WebView2 host: window.chrome.webview.postMessage records every message in window.__hostMessages.
 // ?copies=found|own|empty|hint|error serves the Settings block "Другие копии в автозапуске": found is five findings of three copies (an autostart value, a giveaways task, a shortcut to a deleted folder, a machine-wide value, a running exe; two copies can be imported); own is found with settings and a sign-in of this copy (the import asks first); empty has none; hint is empty with the installer hint; error answers 500. Default: empty without the hint. POSTs land in window.__copiesPosts and remove/close/move change the served state.
 (function () {
@@ -112,6 +113,15 @@
     state.watching_channel = null;
   }
   if (q.get('flyout') === 'full') state.settings.priority_games = [LONG[0], LONG[2], LONG[4], LONG[8], LONG[10]];
+  // ?queue=<n> queues the first n catalog games (max 14). ?queue=risk queues all 14 in an order where game 4 closes (in 348 min, 120 to watch) before the queue reaches it:
+  // games 2 and 8 above it hold 200 min each, so the row gets the "Поднять, чтобы успеть" button. tools/check_queue_reorder.cjs.
+  if (q.get('queue')) {
+    var queueOrder = q.get('queue') === 'risk' || q.get('queue') === 'riskpin' ? [0, 1, 2, 3, 8, 5, 4, 6, 7, 9, 10, 11, 12, 13] : LONG.map(function (n, i) { return i; }).slice(0, Number(q.get('queue')) || 3);
+    state.settings.priority_games = queueOrder.map(function (i) { return LONG[i]; });
+    // riskpin: the game being farmed (game 0, first in the queue) holds 400 min itself, so the late game 4 fits nowhere: it is flagged but gets no button
+    if (q.get('queue') === 'riskpin') { games[0].drops_end_at = new Date(Date.now() + 30 * 86400000).toISOString(); games[0].remaining_watch_minutes = 400; }
+    if (q.get('queue') === 'risk' || q.get('queue') === 'riskpin') [2, 8].forEach(function (i) { games[i].drops_end_at = new Date(Date.now() + 30 * 86400000).toISOString(); games[i].remaining_watch_minutes = 200; });
+  }
   if (q.get('flyout') === 'login') { state.oauth_code = 'ABCD-EFGH'; state.oauth_uri = 'https://www.twitch.tv/activate'; }
   var tabsOff = (q.get('tabsoff') || '').split(',');
   state.settings.disabled_tabs = tabsOff.filter(function (t) { return t === 'shelf' || t === 'steamidle' || t === 'dimmer'; });

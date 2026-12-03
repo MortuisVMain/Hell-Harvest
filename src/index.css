@@ -1361,6 +1361,35 @@
   .reorder-rocker button:focus-visible { outline-offset: -2px; }
   .reorder-rocker button:hover { color: var(--text-primary); }
 
+  /* reordering the queue: the dragged row fades, a mint line shows where it will land (before the hovered row, or after the last one) */
+  .queue-dragging { opacity: 0.45; }
+  .queue-row.queue-drop-before, .campaign-row.queue-drop-before { position: relative; }
+  .queue-row.queue-drop-before::before, .campaign-row.queue-drop-before::before,
+  .cartridge-card.queue-drop-before::before {
+    content: ''; position: absolute; background: var(--led-mint); border-radius: 2px; pointer-events: none; z-index: 2;
+  }
+  .queue-row.queue-drop-before::before, .campaign-row.queue-drop-before::before { left: 0; right: 0; top: 0; height: 3px; }
+  .cartridge-card.queue-drop-before::before { top: 0; bottom: 0; left: -7px; width: 3px; }
+  .queue-end-zone { min-height: 22px; border-radius: var(--radius-sm); }
+  .queue-end-zone.active { box-shadow: inset 0 3px 0 0 var(--led-mint); }
+  .cartridges-grid > .queue-end-zone { grid-column: 1 / -1; }
+  .queue-pos-badge:hover { color: var(--text-primary); border-color: var(--border-main); }
+  .queue-pos-pop {
+    position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+    background: var(--bg-island); border: 1px solid var(--border-main); border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: var(--fs-xs); color: var(--text-primary);
+  }
+  .queue-pos-field { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); }
+  .queue-pos-field input {
+    min-height: 28px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--border-main);
+    background: var(--bg-well); color: var(--text-primary); font: inherit;
+  }
+  .queue-pos-field input[aria-invalid='true'] { border-color: var(--led-rose); }
+  .queue-pos-error { color: var(--led-rose); }
+  .queue-pos-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .queue-pos-actions .tactile-btn { min-height: 26px; font-size: var(--fs-xs); white-space: normal; }
+  .queue-fit-btn { flex-shrink: 0; min-height: 20px; padding: 0 6px; font-size: var(--fs-xs); }
+
   .right-deck-col {
     display: flex;
     flex-direction: column;

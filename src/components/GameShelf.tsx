@@ -6,6 +6,8 @@ import { campaignKey, isCampaignRunning, isNewCampaign, mergeSeen, sortCampaigns
 import { Trash2 } from 'lucide-react';
 import { GameItem, RewardCampaign, SentinelSettings, TrophyItem } from '../types';
 import { RewardCampaignCard, RewardGoneCard } from './RewardCampaignCard';
+import { QueueEndZone, QueuePosition } from './QueueOrderControls';
+import { useQueueReorder } from '../hooks/useQueueReorder';
 import { RewardHiddenList } from './RewardHiddenList';
 import { useRewardActions } from '../hooks/useRewardActions';
 import { hiddenRewardIds, queueItems, rewardMatchesQuery, rewardQueueKey, usableRewardCampaigns, visibleRewardCampaigns } from '../utils/rewardCampaigns.mjs';
@@ -29,7 +31,7 @@ interface GameShelfProps {
   onAddToExcluded: (gameName: string) => void;
   onRemoveFromExcluded: (gameName: string) => void;
   onToggleUserLinked?: (gameName: string) => void;
-  onReorderPriority?: (gameName: string, direction: 'up' | 'down') => void;
+  onMovePriority: (entry: string, toIndex: number) => void;
   onRescanGames?: () => void;
   onBack?: () => void;
   onOpenVaultFile?: () => void;
@@ -85,7 +87,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
   onRemoveFromPriority,
   onAddToExcluded,
   onRemoveFromExcluded,
-  onReorderPriority,
+  onMovePriority,
   onManualRefresh,
   lastSyncAt = null,
   rewardCampaigns,
@@ -431,10 +433,6 @@ export const GameShelf: React.FC<GameShelfProps> = ({
 
   // Reward campaigns have their own tab "Кампании наград" (their long goal lists broke the game grid), and sit in queue order on "В моей очереди"
   const hiddenIds = useMemo(() => hiddenRewardIds(hiddenRewardList, rewardCampaigns), [hiddenRewardList, rewardCampaigns]);
-  const rewardActions = useRewardActions({
-    priorityList, hiddenList: hiddenRewardList ?? [], categories: rewardCategories, forcedGame, onUpdateSettings,
-    onForceFarm, onCancelForceFarm, onReorderPriority, onShowToast,
-  });
   const visibleRewards = useMemo(() => visibleRewardCampaigns(rewardCampaigns, hiddenIds), [rewardCampaigns, hiddenIds]);
   const hiddenRewards = useMemo(() => usableRewardCampaigns(rewardCampaigns).filter((c) => hiddenIds.has(c.id)), [rewardCampaigns, hiddenIds]);
   const queuedRewards = useMemo(
@@ -457,6 +455,20 @@ export const GameShelf: React.FC<GameShelfProps> = ({
     }
     return gameItems;
   }, [filteredGames, activeFilter, visibleRewards, queuedRewards, priorityList, searchQuery]);
+
+  // the queued rows on screen, in queue order: the arrows step through them, hidden entries stay where they are
+  const shelfQueueEntries = useMemo(
+    () => shelfItems.map((item) => item.key).filter((key) => priorityList.includes(key)).sort((a, b) => priorityList.indexOf(a) - priorityList.indexOf(b)),
+    [shelfItems, priorityList]
+  );
+  const reorder = useQueueReorder(priorityList, shelfQueueEntries, onMovePriority);
+  // dragging a row only makes sense where the rows are in queue order
+  const dragEnabled = activeFilter === 'priority';
+  const queueDrag = (key: string) => (dragEnabled ? { className: reorder.rowClass(key), props: reorder.rowProps(key) } : undefined);
+  const rewardActions = useRewardActions({
+    priorityList, hiddenList: hiddenRewardList ?? [], categories: rewardCategories, forcedGame, onUpdateSettings,
+    onForceFarm, onCancelForceFarm, onReorder: reorder.step, canReorder: reorder.canStep, onShowToast,
+  });
 
   const installedCount = useMemo(() => games.filter(g => g.is_installed).length, [games]);
   const visibleRunning = useMemo(
@@ -503,7 +515,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
 
   const renderReward = (item: ShelfItem, layout: 'tile' | 'row') => {
     if (!item.campaign) {
-      return <RewardGoneCard key={item.key} layout={layout} playClick={playClick} onRemove={() => rewardActions.removeEntry(item.entry ?? '')} />;
+      return <RewardGoneCard key={item.key} layout={layout} queueDrag={queueDrag(item.key)} playClick={playClick} onRemove={() => rewardActions.removeEntry(item.entry ?? '')} />;
     }
     return (
       <RewardCampaignCard
@@ -511,7 +523,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
         campaign={item.campaign}
         layout={layout}
         queueIndex={item.queueIndex ?? -1}
-        queueLength={priorityList.length}
+        queueDrag={queueDrag(item.key)}
         forcedGame={forcedGame}
         watching={rewardWatchingId === item.campaign.id}
         userCategory={rewardCategories[item.campaign.id] ?? (item.campaign.category?.source === 'user' ? item.campaign.category.name : '')}
@@ -533,7 +545,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
     const blocked = isExcluded || isRemoved;
 
     return (
-      <div key={game.name} className="campaign-row">
+      <div key={game.name} className={`campaign-row ${dragEnabled ? reorder.rowClass(game.name) : ''}`} {...(dragEnabled ? reorder.rowProps(game.name) : {})}>
         <div className="row-cover">
           <CartridgeCover name={game.name} boxArt={game.box_art} />
         </div>
@@ -543,7 +555,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
             {game.name}
           </div>
           <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>
-            {isExcluded ? 'В исключениях' : isRemoved ? 'В удалённых' : isForced ? 'Принудительный фарм' : isInPriority ? `#${priorityIndex + 1} в очереди` : game.is_installed ? 'Установлено на ПК' : ' '}
+            {isExcluded ? 'В исключениях' : isRemoved ? 'В удалённых' : isForced ? 'Принудительный фарм' : isInPriority ? <><QueuePosition entry={game.name} name={game.name} shown={priorityIndex + 1} reorder={reorder} playClick={playClick} /> в очереди</> : game.is_installed ? 'Установлено на ПК' : ' '}
           </div>
           {dates && (
             <div className={`campaign-dates ${dates.startedRecently ? 'fresh' : ''}`} title={facts.timeLeft ? `Осталось: ${facts.timeLeft}` : undefined}>
@@ -918,7 +930,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
             const dates = campaignDatesLine(game.drops_start_at, game.drops_end_at, nowTick);
 
             return (
-              <div key={game.name} className="cartridge-card">
+              <div key={game.name} className={`cartridge-card ${dragEnabled ? reorder.rowClass(game.name) : ''}`} {...(dragEnabled ? reorder.rowProps(game.name) : {})}>
                 {showNewChip && <span className="new-campaign-chip" title="Кампания появилась после вашего прошлого визита">НОВАЯ</span>}
                 <div 
                   style={{ 
@@ -1091,17 +1103,18 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                 ) : (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: '20px' }}>
                     {/* Priority Queue Reorder Rockers */}
-                    {isInPriority && onReorderPriority ? (
+                    {isInPriority ? (
                       <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
                         <button
                           className="node-chip"
                           style={{ minHeight: '24px', padding: '0 5px', fontSize: 'var(--fs-xs)', fontWeight: 700 }}
                           title="Повысить приоритет (переместить выше в очереди)"
-                          disabled={priorityIndex === 0}
+                          disabled={!reorder.canStep(game.name, 'up')}
+                          aria-label={`Поднять в очереди: ${game.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             playClick();
-                            onReorderPriority(game.name, 'up');
+                            reorder.step(game.name, 'up');
                           }}
                         >
                           <ChevronUp className="ui-icon" aria-hidden="true" focusable="false" />
@@ -1110,16 +1123,17 @@ export const GameShelf: React.FC<GameShelfProps> = ({
                           className="node-chip"
                           style={{ minHeight: '24px', padding: '0 5px', fontSize: 'var(--fs-xs)', fontWeight: 700 }}
                           title="Понизить приоритет (переместить ниже в очереди)"
-                          disabled={priorityIndex === priorityList.length - 1}
+                          disabled={!reorder.canStep(game.name, 'down')}
+                          aria-label={`Опустить в очереди: ${game.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             playClick();
-                            onReorderPriority(game.name, 'down');
+                            reorder.step(game.name, 'down');
                           }}
                         >
                           <ChevronDown className="ui-icon" aria-hidden="true" focusable="false" />
                         </button>
-                        <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-muted)' }}>#{priorityIndex + 1}</span>
+                        <QueuePosition entry={game.name} name={game.name} shown={priorityIndex + 1} reorder={reorder} playClick={playClick} />
                       </div>
                     ) : <div />}
 
@@ -1212,6 +1226,7 @@ export const GameShelf: React.FC<GameShelfProps> = ({
             );
           })
         )}
+        {dragEnabled && <QueueEndZone reorder={reorder} />}
       </div>
 
       {activeFilter === 'rewards' && <RewardHiddenList campaigns={hiddenRewards} onRestore={rewardActions.restore} playClick={playClick} />}
