@@ -34,7 +34,7 @@ namespace TwitchDropsSentinel
 
 {
 
-    public class MainForm : Form
+    public partial class MainForm : Form
 
     {
 
@@ -576,7 +576,7 @@ namespace TwitchDropsSentinel
 
         private void OnWindowMoved()
         {
-            if (WindowState != FormWindowState.Normal || _isPipMode) return;
+            if (WindowState != FormWindowState.Normal || _isPipMode || _flyoutMode) return;
             _moveSaveDebounce.Touch(DateTime.UtcNow);
             if (_moveSaveTimer == null)
             {
@@ -617,7 +617,7 @@ namespace TwitchDropsSentinel
 
             {
 
-                if (WindowState == FormWindowState.Minimized) return;
+                if (WindowState == FormWindowState.Minimized || _flyoutMode) return; // flyout bounds are never the window's state
 
 
 
@@ -1917,6 +1917,16 @@ namespace TwitchDropsSentinel
                 {
                     OnPageReady();
                 }
+                else if (type == "FLYOUT_CLOSE")
+                {
+                    BeginInvoke(new Action(CloseFlyout));
+                }
+                else if (type == "FLYOUT_OPEN")
+                {
+                    string? flyoutTab = root.TryGetProperty("tab", out var flyoutTabProp) && flyoutTabProp.ValueKind == JsonValueKind.String ? flyoutTabProp.GetString() : null;
+                    string? flyoutThen = root.TryGetProperty("then", out var flyoutThenProp) && flyoutThenProp.ValueKind == JsonValueKind.String ? flyoutThenProp.GetString() : null;
+                    BeginInvoke(new Action(() => OpenFromFlyout(flyoutTab, flyoutThen)));
+                }
                 else if (type == "SAVE_HEALTH_REPORT" || type == "COLLECT_HEALTH_LOGS" || type == "REPORT_HEALTH_PROBLEM")
                 {
                     RunHealthExportAsync(type == "SAVE_HEALTH_REPORT" ? "report" : type == "COLLECT_HEALTH_LOGS" ? "logs" : "issue");
@@ -2395,6 +2405,7 @@ namespace TwitchDropsSentinel
 
 
 
+                // a click opens the flyout (after the double-click time), a double click opens the window
                 _trayIcon.MouseClick += (s, e) =>
 
                 {
@@ -2403,13 +2414,13 @@ namespace TwitchDropsSentinel
 
                     {
 
-                        RestoreFromTray();
+                        OnTrayClick();
 
                     }
 
                 };
 
-                _trayIcon.DoubleClick += (s, e) => RestoreFromTray();
+                _trayIcon.DoubleClick += (s, e) => OnTrayDoubleClick();
 
             }
 
@@ -2519,7 +2530,7 @@ namespace TwitchDropsSentinel
 
             }
 
-            else if (_isPipMode)
+            else if (_isPipMode || _flyoutMode)
 
             {
 
@@ -2745,7 +2756,7 @@ else
                 }
             }
 
-            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal && !_isPipMode)
+            if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal && !_isPipMode && !_flyoutMode)
 
             {
 
@@ -2829,7 +2840,17 @@ else
 
                             if (dpiScale < 1.0f) dpiScale = 1.0f;
 
-                            if (_isPipMode)
+                            if (_flyoutMode)
+
+                            {
+
+                                mmi.ptMinTrackSize.x = 1;
+
+                                mmi.ptMinTrackSize.y = 1;
+
+                            }
+
+                            else if (_isPipMode)
 
                             {
 
@@ -2880,6 +2901,13 @@ else
                 int newDpiX = (int)(m.WParam.ToInt64() & 0xFFFF);
 
                 float newDpiScale = Math.Max(1.0f, newDpiX / 96f);
+
+                if (_flyoutMode)
+                {
+                    base.WndProc(ref m);
+                    ReplaceFlyoutForDpi(newDpiScale);
+                    return;
+                }
 
                 if (_isPipMode)
 
@@ -3346,11 +3374,12 @@ else
         {
             if (_trayHintShown) return;
             _trayHintShown = true;
-            _trayIcon?.ShowBalloonTip(5000, "Hell Harvest", "Окно скрыто, фарм продолжается в трее. Открыть: клик по значку. Выйти полностью: правый клик по значку → «Выход из Hell Harvest».", ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(5000, "Hell Harvest", "Окно скрыто, фарм продолжается в трее. Краткий вид: клик по значку, полное окно: двойной клик. Выйти полностью: правый клик по значку → «Выход из Hell Harvest».", ToolTipIcon.Info);
         }
 
         private void HideToTray()
         {
+            if (_flyoutMode) { CloseFlyout(); return; }
             if (WindowState != FormWindowState.Minimized)
             {
                 _lastNonMinimizedState = WindowState;
@@ -3468,6 +3497,13 @@ else
 
             {
 
+                if (_flyoutMode)
+                {
+                    LeaveFlyoutMode(null);
+                    Hide(); // the taskbar button comes back with the Show below
+                    RestoreWindowAfterFlyout();
+                }
+
                 FormWindowState targetState = (_lastNonMinimizedState == FormWindowState.Maximized)
 
                     ? FormWindowState.Maximized
@@ -3524,6 +3560,7 @@ else
                         SetWebViewMemoryTarget(Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal);
                         if (_webView.CoreWebView2.IsSuspended) _webView.CoreWebView2.Resume();
                         _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"WAKEUP_SYNC\"}");
+                        _webView.CoreWebView2.PostWebMessageAsJson("{\"type\":\"FLYOUT_MODE\",\"enabled\":false}"); // a page that was suspended in the flyout view must not stay in it
 
                     }
 
@@ -4212,6 +4249,7 @@ else
         private void OnPageReady()
         {
             _pageReady = true;
+            if (_flyoutMode) PostFlyoutMode(true); // the flyout opened before the page was loaded, or the page reloaded
             if (!_pendingOpenHealth) return;
             _pendingOpenHealth = false;
             PostToPage("{\"type\":\"OPEN_HEALTH_CENTER\"}", "open health center");
