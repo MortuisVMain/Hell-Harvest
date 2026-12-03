@@ -149,6 +149,11 @@ class CampaignsFetcher:
         """Epoch seconds of the last catalog built from Twitch data (or of the cache it was loaded from); None before any."""
         return self._last_fetch_time or None
 
+    def mark_checked(self) -> None:
+        """Twitch data was re-read and is unchanged: only the freshness time moves."""
+        if self._cached_campaigns:
+            self._last_fetch_time = time.time()
+
     def set_first_party(self, campaigns: list[dict[str, Any]]) -> bool:
         """Take the per-game campaigns built from Twitch's own data as the catalog source (see twitch_catalog)."""
         if not campaigns:

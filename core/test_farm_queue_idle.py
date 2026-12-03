@@ -155,11 +155,15 @@ class IdleBackoffSteps(unittest.TestCase):
 class CatalogPublishSkipsUnchanged(unittest.TestCase):
     def setUp(self):
         self.calls = []
+        self.checked = 0
 
         class Fetcher:
             def set_first_party(inner, campaigns):
                 self.calls.append(campaigns)
                 return True
+
+            def mark_checked(inner):
+                self.checked += 1
 
         self.refresher = tc.CatalogRefresher(Fetcher())
 
@@ -177,6 +181,24 @@ class CatalogPublishSkipsUnchanged(unittest.TestCase):
         self.note(copy.deepcopy(data)); self.refresher.publish()
         self.note(copy.deepcopy(data)); self.refresher.publish()
         self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.checked, 1, "an unchanged check still refreshes the catalog time the UI shows")
+
+    def test_an_added_drop_is_published(self):
+        a = self.c()
+        self.note({"a": a}); self.refresher.publish()
+        b = copy.deepcopy(a); b["timeBasedDrops"] = [{"id": "d9", "requiredMinutesWatched": 60}]
+        self.note({"a": b}); self.refresher.publish()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_the_fetcher_moves_only_its_time_on_mark_checked(self):
+        import campaigns_fetcher as cf
+        f = cf.CampaignsFetcher.__new__(cf.CampaignsFetcher)
+        f._cached_campaigns, f._last_fetch_time = [], 0
+        f.mark_checked()
+        self.assertEqual(f._last_fetch_time, 0, "no catalog yet: nothing to call fresh")
+        f._cached_campaigns = [{"id": "x"}]
+        f.mark_checked()
+        self.assertGreater(f._last_fetch_time, 0)
 
     def test_a_changed_status_end_or_id_set_is_published(self):
         self.note({"a": self.c()}); self.refresher.publish()

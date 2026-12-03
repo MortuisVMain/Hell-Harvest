@@ -106,7 +106,8 @@ def publish_first_party(fetcher: Any, campaigns: dict[str, Any], dashboard_ids: 
 def campaigns_fingerprint(campaigns: dict[str, Any]) -> tuple:
     """Cheap identity of what the catalog shows: ids with status, dates and the account link state."""
     return tuple(sorted(
-        (cid, c.get("status"), c.get("startAt"), c.get("endAt"), (c.get("self") or {}).get("isAccountConnected"))
+        (cid, c.get("status"), c.get("startAt"), c.get("endAt"), (c.get("self") or {}).get("isAccountConnected"),
+         tuple((d.get("id"), d.get("requiredMinutesWatched")) for d in c.get("timeBasedDrops") or [] if isinstance(d, dict)))
         for cid, c in campaigns.items() if isinstance(c, dict)
     ))
 
@@ -156,7 +157,8 @@ class CatalogRefresher:
         campaigns = {**self.extra, **self.known}
         fingerprint = campaigns_fingerprint(campaigns)
         if fingerprint == self._published:
-            return  # unchanged: no catalog rebuild, no cache rewrite
+            self.fetcher.mark_checked()  # unchanged: no rebuild or cache rewrite, but the UI still sees a fresh check
+            return
         if publish_first_party(self.fetcher, campaigns, campaigns.keys()):
             self._published = fingerprint
 
