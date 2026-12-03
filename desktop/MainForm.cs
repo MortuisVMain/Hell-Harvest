@@ -1058,6 +1058,7 @@ namespace TwitchDropsSentinel
                 psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
                 psi.EnvironmentVariables["PYTHONUTF8"] = "1";
                 psi.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
+                psi.EnvironmentVariables["SENTINEL_HOSTED"] = "1"; // the host writes stdout to sentinel_stdout.log: the service keeps its records in sentinel_service.log only
                 psi.EnvironmentVariables[LocalApiToken.EnvName] = LocalApiToken.Current; // environment only: never the command line, a file or a log
 
                 _pythonBackendProcess = Process.Start(psi);

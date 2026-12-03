@@ -6,6 +6,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import logging.handlers
+import os
 import platform
 import re
 import sys
@@ -207,6 +208,18 @@ LOG_FILE_BACKUPS = 5
 
 def make_file_log_handler(path, max_bytes: int = LOG_FILE_MAX_BYTES, backups: int = LOG_FILE_BACKUPS) -> logging.Handler:
     return logging.handlers.RotatingFileHandler(path, maxBytes=max_bytes, backupCount=backups, encoding="utf-8")
+
+
+def is_hosted(env=None) -> bool:
+    """True when the desktop app started this service (it sets SENTINEL_HOSTED=1) and captures stdout into sentinel_stdout.log."""
+    return (os.environ if env is None else env).get("SENTINEL_HOSTED") == "1"
+
+
+def build_log_handlers(log_path, hosted: bool) -> list[logging.Handler]:
+    """sentinel_service.log always; the console too when started by hand (the host already writes stdout, a console handler would double every record)."""
+    handlers: list[logging.Handler] = [] if hosted else [logging.StreamHandler(sys.stdout)]
+    handlers.append(make_file_log_handler(log_path))
+    return handlers
 
 
 class LiveLogCaptureHandler(logging.Handler):

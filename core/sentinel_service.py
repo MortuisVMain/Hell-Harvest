@@ -92,18 +92,14 @@ from updater import RELEASES_PAGE_URL
 from giveaways_controller import TASK_NAME as GIVEAWAYS_TASK_NAME
 
 from service_system import (LOG_FILE_BACKUPS, LOG_FILE_MAX_BYTES, LiveLogCaptureHandler, generate_sanitized_diagnostic_report,
-                            get_autostart_status, make_file_log_handler, report_log_tail, set_autostart_status, set_sleep_guard)
+                            get_autostart_status, make_file_log_handler, build_log_handlers, is_hosted, report_log_tail, set_autostart_status, set_sleep_guard)
 
 log_capture = LiveLogCaptureHandler()
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.StreamHandler(sys.stdout),
-        make_file_log_handler(CORE_DIR / "sentinel_service.log"),
-        log_capture,
-    ],
+    handlers=[*build_log_handlers(CORE_DIR / "sentinel_service.log", is_hosted()), log_capture],
 )
 logger = logging.getLogger("SentinelService")
 
@@ -1768,8 +1764,8 @@ class SentinelSupervisor:
     async def handle_sync(self, request: web.Request) -> web.Response:
         logger.info(_("sentinel", "sync_started"))
         try:
-            res = await asyncio.to_thread(CAMPAIGNS_FETCHER.sync_active_drops)
-            CAMPAIGNS_FETCHER.refresh_installed_games()
+            CAMPAIGNS_FETCHER.refresh_installed_games()  # rebuilds the catalog once; the metrics below reuse it
+            res = await asyncio.to_thread(CAMPAIGNS_FETCHER.sync_active_drops, False)
             await self.broadcast_ws()
             active_count = res.get("active_drops_count", 0)
             total_cat = res.get("total_catalog", 0)
@@ -2223,9 +2219,10 @@ class SentinelSupervisor:
         for store, meta in stores.items():
             current[store] = meta.get("account") or None
         farm_state = self.steam_idle.farm_state()
-        if farm_state == "needs_login":
+        session = self.steam_idle.community_session()
+        if farm_state == "needs_login" or session == "signed_out":
             current["steam_idle"] = None
-        elif farm_state not in ("idle", "done", "stopped"):
+        elif session == "signed_in" or farm_state not in ("idle", "done", "stopped"):
             current["steam_idle"] = "Steam IDLE"
         return current
 

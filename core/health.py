@@ -457,7 +457,8 @@ async def check_disk(ctx: HealthContext) -> list[dict]:
 
 
 def _logs_total_bytes(log_dir: Path, project_dir: Path) -> int:
-    files = list(log_dir.glob("sentinel_service.log*")) + [project_dir / "sentinel_stdout.log", project_dir / "sentinel_stderr.log"]
+    host_logs = [project_dir / f"sentinel_{kind}.log{suffix}" for kind in ("stdout", "stderr") for suffix in ("", ".old")]
+    files = list(log_dir.glob("sentinel_service.log*")) + host_logs
     return sum(f.stat().st_size for f in files if f.is_file())
 
 
@@ -472,10 +473,10 @@ async def check_logs_size(ctx: HealthContext) -> list[dict]:
         if rotated > 0 and total - rotated <= LOGS_WARN_BYTES:  # the fix is offered only when it really ends the warning
             return [row("system_logs", "system", "warn", title, detail, advice, fix_spec(ctx.lang, "logs_trim", ("Удалить старые журналы", "Delete old logs"), CONFIRM_LOGS))]
         return [row("system_logs", "system", "warn", title,
-                    detail + " " + t("Основной объём в sentinel_stdout.log и sentinel_stderr.log: их держит открытыми работающая служба, поэтому приложение их не урезает.",
-                                     "Most of it is in sentinel_stdout.log and sentinel_stderr.log: the running service keeps them open, so the app does not trim them."),
-                    t("Закройте приложение полностью (в том числе из трея) и удалите эти файлы вручную; ротированные журналы можно удалить сразу.",
-                      "Close the app completely (also from the tray) and delete those files by hand; the rotated logs can go at once."))]
+                    detail + " " + t("Основной объём в sentinel_stdout.log и sentinel_stderr.log (и их .old): приложение само ротирует их на 5 МБ, так что столько набрала старая версия.",
+                                     "Most of it is in sentinel_stdout.log and sentinel_stderr.log (and their .old copies): the desktop app rotates them at 5 MB, so this much was left by an older version."),
+                    t("Удалите эти файлы и их .old вручную; ротированные журналы службы можно удалить сразу.",
+                      "Delete those files and their .old copies by hand; the service's rotated logs can go at once."))]
     return [row("system_logs", "system", "ok", title, detail)]
 
 

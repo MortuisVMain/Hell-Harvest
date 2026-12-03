@@ -259,6 +259,10 @@ class SteamIdleController:
         """The card farm's state alone ("idle", "farming", "needs_login"...), without probing Steam."""
         return self._farm.status()["state"]
 
+    def community_session(self) -> str:
+        """The Steam Community session state alone ("signed_in", "signed_out", "unknown"...), without probing Steam."""
+        return self._session
+
     # payload
     def state(self) -> dict:
         """`busy` is true while the farm or an achievements run is active: turning the module off would stop it."""
