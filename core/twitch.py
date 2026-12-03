@@ -50,6 +50,7 @@ from utils import (
 )
 from constants import (
     CALL,
+    CAPPED_DROP_MEMORY,
     MAX_INT,
     DUMP_PATH,
     COOKIES_PATH,
@@ -73,7 +74,7 @@ if TYPE_CHECKING:
 
 import re
 
-from utils import smart_game_match, clean_title
+from utils import smart_game_match, clean_title, IdleBackoff
 from dpapi import load_cookie_jar, save_cookie_jar
 from android_login import auth_client_name, client_for_jar
 _clean_game_str = clean_title
@@ -550,6 +551,10 @@ class Twitch:
         # GUI
         self.sentinel_paused: bool = False
         self.game_cooldowns: dict[str, float] = {}
+        # drop id -> (time it hit the extra-minutes cap, real minutes then); survives the hourly inventory reload
+        self.capped_drops: dict[str, tuple[float, int]] = {}
+        self._queue_deadline_logged: set[str] = set()
+        self._idle_backoff = IdleBackoff()
         self.game_stall_counts: dict[str, int] = {}
         self.streamer_cooldowns: dict[int, float] = {}
         self.game_accumulated_stall: dict[str, float] = {}
@@ -892,6 +897,8 @@ class Twitch:
                             self.wanted_games = [matching_camp.game]
                         else:
                             self.wanted_games = [Game({"id": "", "displayName": forced_game_target})]
+                if self.wanted_games:
+                    self._idle_backoff.reset()  # something can be farmed: only the streams are missing, keep polling fast
                 self._choose_reward_target(forced_reward_id, priority)
                 game_priority = reward_watch.game_entries(priority)
                 if game_priority and self.reward_target is None:
@@ -1160,10 +1167,13 @@ class Twitch:
                 break
             if self._state is State.IDLE:
                 with suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(self._state_change.wait(), timeout=120.0)
+                    await asyncio.wait_for(self._state_change.wait(), timeout=self._idle_backoff.current())
                 if not self._state_change.is_set():
                     logger.info(_("sentinel", "idle_standby"))
+                    self._idle_backoff.advance()
                     self.change_state(State.INVENTORY_FETCH)
+                else:
+                    self._idle_backoff.reset()
             else:
                 await self._state_change.wait()
 
@@ -1223,7 +1233,9 @@ class Twitch:
                 ahead = format_minutes_ru(risk["ahead_minutes"])
                 text = (f"{risk['game']}: кампания закроется через {left}, а игры выше в очереди займут {ahead}. "
                         f"Поднимите её выше, чтобы успеть.")
-            if NOTIFIER.notify("queue_late", risk["key"], "Hell Harvest", text):
+            NOTIFIER.notify("queue_late", risk["key"], "Hell Harvest", text)
+            if risk["key"] not in self._queue_deadline_logged:
+                self._queue_deadline_logged.add(risk["key"])
                 logger.info("Queue deadline: %s", text)
 
     async def _watch_loop(self) -> NoReturn:
@@ -2982,6 +2994,20 @@ class Twitch:
         except Exception as exc:
             logger.warning("[НАГРАДА] Прогресс из инвентаря не прочитан: %s", exc, exc_info=True)
 
+    def mark_drop_capped(self, drop: TimedDrop) -> None:
+        self.capped_drops[drop.id] = (time(), drop.real_current_minutes)
+
+    def is_drop_capped(self, drop: TimedDrop) -> bool:
+        """True while a drop that hit the extra-minutes cap is still stuck: no new real minutes and under CAPPED_DROP_MEMORY."""
+        entry = self.capped_drops.get(drop.id)
+        if entry is None:
+            return False
+        capped_at, real_minutes = entry
+        if drop.real_current_minutes != real_minutes or time() - capped_at >= CAPPED_DROP_MEMORY:
+            del self.capped_drops[drop.id]
+            return False
+        return True
+
     def get_active_campaign(self, channel: Channel | None = None) -> DropsCampaign | None:
         if not self.wanted_games:
             return None
@@ -2993,6 +3019,12 @@ class Twitch:
         for campaign in self.inventory:
             if campaign.can_earn(watching_channel):
                 campaigns.append(campaign)
+        # a campaign none of whose drops can finish before it ends is skipped, except the forced game
+        forced = getattr(self, "forced_game", None)
+        campaigns = [
+            c for c in campaigns
+            if c.has_reachable_drop() or (forced and smart_game_match(c.game.name, forced))
+        ]
         if campaigns:
             campaigns.sort(key=lambda c: c.remaining_minutes)
             return campaigns[0]

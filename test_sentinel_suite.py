@@ -6430,6 +6430,7 @@ CORE_UNIT_MODULES = [
     "test_queue_deadline", "test_profile_restore", "test_update_channel", "test_farm_schedule",
     "test_webhooks", "test_signin_watch", "test_update_rollback",
     "test_android_login", "test_android_login_flow", "test_android_login_route", "test_tv_channel_discovery",
+    "test_farm_queue_idle", "test_twitch_catalog",
 ]
 
 

@@ -92,13 +92,23 @@ def build_catalog_campaigns(campaigns: Iterable[Any]) -> list[dict[str, Any]]:
     return list(groups.values())
 
 
-def publish_first_party(fetcher: Any, campaigns: dict[str, Any], dashboard_ids: Iterable[str]) -> None:
-    """Hand the dashboard campaigns (not the inventory-only ones) to the fetcher. Never raises: the catalog must not cost an inventory fetch."""
+def publish_first_party(fetcher: Any, campaigns: dict[str, Any], dashboard_ids: Iterable[str]) -> bool:
+    """Hand the dashboard campaigns (not the inventory-only ones) to the fetcher; True when the fetcher took them.
+    Never raises: the catalog must not cost an inventory fetch."""
     try:
         wanted = set(dashboard_ids)
-        fetcher.set_first_party(build_catalog_campaigns(c for cid, c in campaigns.items() if cid in wanted))
+        return bool(fetcher.set_first_party(build_catalog_campaigns(c for cid, c in campaigns.items() if cid in wanted)))
     except Exception as exc:
         logger.error("Publishing Twitch campaigns to the catalog failed: %s", exc, exc_info=True)
+        return False
+
+
+def campaigns_fingerprint(campaigns: dict[str, Any]) -> tuple:
+    """Cheap identity of what the catalog shows: ids with status, dates and the account link state."""
+    return tuple(sorted(
+        (cid, c.get("status"), c.get("startAt"), c.get("endAt"), (c.get("self") or {}).get("isAccountConnected"))
+        for cid, c in campaigns.items() if isinstance(c, dict)
+    ))
 
 
 def should_refresh(last_activity: float | None, now: float, interval: float = REFRESH_INTERVAL) -> bool:
@@ -124,6 +134,7 @@ class CatalogRefresher:
         self.last_activity: float | None = None
         self.failures = 0  # failed refreshes in a row
         self.retry_at: float | None = None  # a short retry after a failure, instead of the full interval
+        self._published: tuple | None = None  # fingerprint of the last catalog the fetcher took
 
     def note_inventory(
         self, campaigns: dict[str, Any], now: float, extra: dict[str, Any] | None = None, owner: Any = None
@@ -143,7 +154,11 @@ class CatalogRefresher:
         wall = datetime.now(timezone.utc)
         self.extra = {cid: c for cid, c in self.extra.items() if _not_ended(c, wall)}
         campaigns = {**self.extra, **self.known}
-        publish_first_party(self.fetcher, campaigns, campaigns.keys())
+        fingerprint = campaigns_fingerprint(campaigns)
+        if fingerprint == self._published:
+            return  # unchanged: no catalog rebuild, no cache rewrite
+        if publish_first_party(self.fetcher, campaigns, campaigns.keys()):
+            self._published = fingerprint
 
     def due(self, now: float) -> bool:
         """A short retry is pending and due, or nothing published the catalog within the interval."""
