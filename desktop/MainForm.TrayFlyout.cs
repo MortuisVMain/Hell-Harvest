@@ -23,6 +23,9 @@ namespace TwitchDropsSentinel
         [DllImport("user32.dll")]
         private static extern IntPtr MonitorFromPoint(Point pt, uint dwFlags);
 
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+
         [DllImport("shcore.dll")]
         private static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
 
@@ -133,7 +136,9 @@ namespace TwitchDropsSentinel
                 PostFlyoutMode(true);
 
                 Show();
-                PlaceFlyout(rect); // a first Show may move the window to its start position
+                // hidden after Win+D / Win+M (or a minimize that bypassed SC_MINIMIZE) the window is still iconic: restore it, as RestoreFromTray does
+                if (IsIconic(Handle)) ShowWindow(Handle, SW_RESTORE);
+                PlaceFlyout(rect); // a first Show (or the restore) may move the window to its start position
                 SetForegroundWindow(Handle);
                 Activate();
                 _webView?.Focus();
