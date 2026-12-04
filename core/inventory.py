@@ -14,7 +14,7 @@ from pathlib import Path
 from translate import _
 from atomic_json import atomic_write_json
 from channel import Channel
-from utils import timestamp, Game
+from utils import timestamp, Game, known_game_titles, list_entry_matches
 from exceptions import GQLException
 from constants import GQL_QUERIES, MAX_EXTRA_MINUTES, URLType, State
 
@@ -586,13 +586,30 @@ class DropsCampaign:
 
     @property
     def eligible(self) -> bool:
-        if self.has_badge_or_emote and not getattr(self._twitch.settings, "enable_badges_emotes", True):
+        if self.has_badge_or_emote and not self.badges_wanted:
             return False
         # Do not block drops on Twitch if third-party game account is not pre-linked yet.
         # Drops progress still accumulates in Twitch inventory and can be claimed on Twitch.
         if getattr(self._twitch.settings, "require_account_link", False):
             return self.linked
         return True
+
+    @property
+    def badges_wanted(self) -> bool:
+        """Badge/emote rewards are farmed when the switch is on, or for a game the user put in the queue."""
+        settings = self._twitch.settings
+        if getattr(settings, "enable_badges_emotes", False):
+            return True
+        priority = tuple(getattr(settings, "priority", None) or ())
+        inventory = self._twitch.inventory
+        key = (priority, id(inventory), len(inventory))  # eligible runs per channel and drop: match once per queue/inventory
+        cached = self.__dict__.get("_badges_wanted_memo")
+        if cached is None or cached[0] != key:
+            name = getattr(self.game, "name", "") or ""
+            known = known_game_titles(inventory)
+            cached = (key, any(list_entry_matches(name, entry, known) for entry in priority))
+            self.__dict__["_badges_wanted_memo"] = cached
+        return cached[1]
 
     @cached_property
     def has_badge_or_emote(self) -> bool:

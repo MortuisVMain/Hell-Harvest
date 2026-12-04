@@ -463,6 +463,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
   const moduleOn = moduleStates(settings, { muted: isMuted, autostart: autostartEnabled });
   const rewardsOn = settings.reward_campaigns_enabled === true;
   const rewardSwitch = rewardSwitches(settings);
+  const badgesOn = settings.farm_badge_campaigns === true;
   const powerModeWord = settings.auto_shutdown_mode === 'shutdown' ? 'выключится' : settings.auto_shutdown_mode === 'lock' ? 'заблокируется' : 'уйдёт в сон';
   const moduleCards: { key: ModuleKey; title: string; hint: string; tooltip?: string; onToggle: () => void }[] = [
     {
@@ -904,6 +905,20 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
               <span className="module-switch-hint">Только кампании с просмотром и найденной категорией. Платные условия никогда.</span>
             </span>
             <span className={`cnc-switch ${rewardSwitch.autoQueue && !rewardSwitch.disabled ? 'on' : ''}`} aria-hidden="true"><span className="knob"></span></span>
+          </button>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={badgesOn}
+            data-badge-campaigns-switch="1"
+            className="module-switch-card module-switch-btn"
+            onClick={() => { playClick(); onUpdateSettings({ farm_badge_campaigns: !badgesOn }); }}
+          >
+            <span style={{ minWidth: 0 }}>
+              <span className="module-switch-title">Фармить кампании со значками</span>
+              <span className="module-switch-hint">Дропы, где награда — значок или смайл Twitch, для всех игр. Для игр в очереди они фармятся и без этого.</span>
+            </span>
+            <span className={`cnc-switch ${badgesOn ? 'on' : ''}`} aria-hidden="true"><span className="knob"></span></span>
           </button>
         </div>
       </div>

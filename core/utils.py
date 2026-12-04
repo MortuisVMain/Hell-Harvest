@@ -662,6 +662,9 @@ def campaign_farmability(camp, horizon: timedelta = timedelta(hours=1)) -> tuple
         return False, "кампания закончилась"
     if camp.starts_at >= now + horizon:
         return False, "кампания ещё не началась"
+    if camp.has_badge_or_emote and not camp.badges_wanted:
+        return False, ("награды — значки или смайлы Twitch: фармятся для игр в очереди "
+                       "или при включённом «Фармить кампании со значками» в настройках")
     if not camp.eligible:
         return False, "кампания требует привязки аккаунта игры или отключена в настройках"
     return False, "ни один дроп нельзя заработать сейчас: все получены или не выполнены условия"

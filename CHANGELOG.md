@@ -2,6 +2,9 @@
 
 Notable changes per release. Full notes, in Russian and (from v3.5.2 on) English, are on the [Releases](https://github.com/MortuisVMain/Hell-Harvest/releases) page.
 
+## [Unreleased]
+- Fixed: drop campaigns whose rewards are Twitch chat badges or emotes were never farmed (for example "TW3WHR Winter Drops Fest" of The Witcher 3: Wild Hunt Remastered, even at the top of the queue), and the queue said the campaign needed a linked account. They are now farmed for every game you put in the queue, and the new "Farm badge campaigns" switch in Settings → Extras farms them for all games. A badge campaign that is still skipped says why instead of asking to link an account.
+
 ## [4.4.11] - 2026-12-04
 - Fixed: a queue or exclusion entry that is the exact name of a game on Twitch now means that game only. "World of Tanks" in the queue no longer farms World of Tanks Console, World of Tanks: HEAT or Blitz, and excluding one of them no longer excludes World of Tanks itself. An entry that names no game with a campaign (an older short name such as "Hunt: Showdown") still finds the full title; once that exact game has a campaign of its own, the entry means only it. The same rule applies to the queue deadline notice and to the search for queued games on live channels.
 - Fixed: an Epic Games giveaway opened from a 100%-off store link (`/en-US/p/...`) was claimed but the run ended with an error, because the game id kept `?lang=en-US` and the screenshot file name was invalid on Windows. Ids now come from the page path; ids saved with the query by earlier versions are moved to the plain id.
