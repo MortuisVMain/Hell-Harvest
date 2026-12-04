@@ -32,7 +32,7 @@ class ExcludedGameIsNotFarmable(unittest.TestCase):
 
     def test_the_state_marks_every_catalog_game(self):
         src = inspect.getsource(s.SentinelSupervisor.get_full_state)
-        self.assertIn("mark_excluded(g, excluded)", src)
+        self.assertIn("mark_excluded(g, excluded, known_titles)", src)
 
 
 if __name__ == "__main__":

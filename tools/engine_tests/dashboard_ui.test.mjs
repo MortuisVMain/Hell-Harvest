@@ -37,6 +37,14 @@ test('"all" moves rows without a campaign into the waiting group, after the live
   assert.equal(s.expandWaiting, false);
 });
 
+test('a running campaign the engine cannot farm stays in sight with its reason, not among the waiting games', () => {
+  // live 2026-12-04: CoD MW4 and Warzone (campaigns running, no stream counts them) were folded into "Ждут кампаний · 84"
+  const blocked = { name: 'cod', state: { kind: 'none', reason: 'ни один дроп нельзя заработать сейчас' } };
+  const s = splitQueueRows([row('a', 'none'), blocked, row('b', 'running')], 'all');
+  assert.deepEqual(s.live.map(r => r.name), ['cod', 'b']);
+  assert.deepEqual(s.waiting.map(r => r.name), ['a']);
+});
+
 test('waiting group opens by default when every row has no campaign', () => {
   const s = splitQueueRows([row('a', 'none'), row('b', 'none')], 'all');
   assert.equal(s.live.length, 0);
