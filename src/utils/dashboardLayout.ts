@@ -1,9 +1,9 @@
 // Pure layout rules of the dashboard (queue grouping, off-queue order, the one primary chip). Types only, no imports.
 
-type QueueRowLike = { state: { kind: string } };
+type QueueRowLike = { state: { kind: string; reason?: string } };
 
 export interface QueueSplit<T> {
-  live: T[]; // rows with a running campaign or one that needs a link, in queue order
+  live: T[]; // rows with a campaign (running, needing a link, or one the engine cannot farm and says why), in queue order
   waiting: T[]; // rows without a campaign (grouped only under the "all" filter)
   finished: T[]; // everything already received
   expandWaiting: boolean; // every row is waiting: a collapsed group would make the queue look empty
@@ -14,8 +14,10 @@ export const splitQueueRows = <T extends QueueRowLike>(visible: T[], filter: str
   const finished = visible.filter((r) => r.state.kind === 'done');
   const rest = visible.filter((r) => r.state.kind !== 'done');
   if (filter !== 'all') return { live: rest, waiting: [], finished, expandWaiting: false };
-  const waiting = rest.filter((r) => r.state.kind === 'none');
-  const live = rest.filter((r) => r.state.kind !== 'none');
+  // a "none" row with a reason has a running campaign the engine cannot farm: it stays in sight, the row says why
+  const isWaiting = (r: T) => r.state.kind === 'none' && !r.state.reason;
+  const waiting = rest.filter(isWaiting);
+  const live = rest.filter((r) => !isWaiting(r));
   return { live, waiting, finished, expandWaiting: visible.length > 0 && waiting.length === visible.length };
 };
 
