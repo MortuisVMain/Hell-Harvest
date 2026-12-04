@@ -513,6 +513,11 @@ def smart_game_match(candidate: str, target: str) -> bool:
     return False
 
 
+def known_game_titles(inventory) -> set[str]:
+    """clean_title of every game the engine inventory has a campaign for: the one source of known_titles, engine and UI."""
+    return {clean_title(getattr(c.game, "name", "") or "") for c in inventory or [] if getattr(c, "game", None)}
+
+
 def list_entry_matches(name: str, entry: str, known_titles) -> bool:
     """A queue or exclusion entry vs a game. An entry that is itself the exact name (clean_title) of a game Twitch lists
     means that game only: "World of Tanks" never takes "World of Tanks Console". Any other entry matches as

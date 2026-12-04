@@ -54,7 +54,7 @@ from twitch import Twitch
 from android_login import TokenCheckFailed, TokenRejected, CookieSaveFailed, auth_client_name, sign_in_with_token
 from settings import Settings, default_settings as devilxd_default_settings
 from constants import COOKIES_PATH, LOG_PATH, SETTINGS_PATH, State, PriorityMode, DEFAULT_SERVICE_PORT, TEST_MODE, STEAM_IDLE_LIVE
-from utils import json_load, json_save, smart_game_match, list_entry_matches, clean_title, campaign_farmability, campaign_remaining_watch_minutes
+from utils import json_load, json_save, smart_game_match, list_entry_matches, known_game_titles, clean_title, campaign_farmability, campaign_remaining_watch_minutes
 from campaigns_fetcher import CAMPAIGNS_FETCHER
 from giveaways_controller import ENGINE_INCOMPLETE_MARK, GiveawaysOrchestrator, BROWSER_CHOICES, parse_browser, resolve_fgc_root
 from giveaways_controller import _refusal_text as giveaways_refusal_text
@@ -747,7 +747,8 @@ class SentinelSupervisor:
             user_linked_set = {str(k).strip().lower() for k in self.settings.get("user_linked_games", [])}
             trophy_games_set = {t.get("game", "").strip().lower() for t in trophies if t.get("game")}
             excluded = self.settings.get("excluded_games", [])
-            known_titles = {clean_title(g.get("name", "")) for g in catalog_games}
+            # the engine's own source, so the "excluded" mark agrees with what it farms
+            known_titles = known_game_titles(inv_list)
 
             for g in catalog_games:
                 gn = g.get("name", "").strip().lower()

@@ -74,7 +74,7 @@ if TYPE_CHECKING:
 
 import re
 
-from utils import smart_game_match, list_entry_matches, clean_title, IdleBackoff
+from utils import smart_game_match, list_entry_matches, known_game_titles, clean_title, IdleBackoff
 from dpapi import load_cookie_jar, save_cookie_jar
 from android_login import auth_client_name, client_for_jar
 _clean_game_str = clean_title
@@ -798,7 +798,7 @@ class Twitch:
                 auto_claim_enabled = getattr(self, "auto_claim_drops_enabled", True)
 
                 # an entry that names a listed game exactly means that game only ("World of Tanks" is not its Console)
-                known_titles = {clean_title(c.game.name) for c in self.inventory if c.game}
+                known_titles = known_game_titles(self.inventory)
 
                 def _is_excluded(name: str) -> bool:
                     return any(list_entry_matches(name, ex, known_titles) for ex in exclude)
@@ -1194,7 +1194,7 @@ class Twitch:
         Deduplicated per campaign by the notification gate."""
         try:
             from notifications import NOTIFIER
-            known_titles = {clean_title(c.game.name) for c in self.inventory if c.game}
+            known_titles = known_game_titles(self.inventory)
             queue_campaigns = [
                 c for c in self.inventory
                 if c.active
@@ -1226,9 +1226,10 @@ class Twitch:
         from notifications import NOTIFIER
         from utils import campaign_remaining_watch_minutes, format_minutes_ru, queue_deadline_risks
         rows = []
+        known_titles = known_game_titles(self.inventory)
         for entry in reward_watch.game_entries(priority):
             for c in campaigns:
-                if smart_game_match(c.game.name, entry) and all(r["key"] != c.id for r in rows):
+                if list_entry_matches(c.game.name, entry, known_titles) and all(r["key"] != c.id for r in rows):
                     rows.append({"key": c.id, "game": entry, "ends_at": c.ends_at,
                                  "watch_minutes": campaign_remaining_watch_minutes(c)})
         for risk in queue_deadline_risks(rows, datetime.now(timezone.utc)):
@@ -2809,13 +2810,14 @@ class Twitch:
             return
         now = monotonic()
 
+        camp_game_names = [
+            (c.get("game") or {}).get("name") or (c.get("game") or {}).get("displayName") or ""
+            for c in inventory_data.values()
+        ]
+        known_titles = {clean_title(n) for n in camp_game_names if n}
+
         def _matches_any_camp(p_name: str) -> bool:
-            for c in inventory_data.values():
-                c_game = c.get("game") or {}
-                cg_name = c_game.get("name") or c_game.get("displayName") or ""
-                if smart_game_match(cg_name, p_name):
-                    return True
-            return False
+            return any(list_entry_matches(n, p_name, known_titles) for n in camp_game_names)
 
         missing_priority_games = [
             g for g in self.settings.priority

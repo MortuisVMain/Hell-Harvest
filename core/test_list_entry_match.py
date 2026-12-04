@@ -3,10 +3,11 @@ Live 2026-12-04: "World of Tanks" in the queue (priority only) farmed World of T
 and excluding "World of Tanks Console" would have excluded World of Tanks too (smart_game_match is a prefix match)."""
 import inspect
 import unittest
+from types import SimpleNamespace
 
 import sentinel_service as s
 import twitch
-from utils import clean_title, list_entry_matches
+from utils import clean_title, known_game_titles, list_entry_matches
 
 KNOWN = {clean_title(n) for n in ("World of Tanks", "World of Tanks Console", "World of Tanks: HEAT", "Hunt: Showdown 1896")}
 
@@ -34,13 +35,21 @@ class ListEntryMatch(unittest.TestCase):
         s.mark_excluded(g, ["World of Tanks Console"], KNOWN)
         self.assertEqual(g, {"name": "World of Tanks", "farmable": True})
 
-    def test_the_engine_uses_it_for_queue_and_exclusions(self):
+    def test_known_titles_come_from_the_engine_inventory(self):
+        # the engine and the service both use the inventory: a game only the public catalog lists is no "known" title
+        inv = [SimpleNamespace(game=SimpleNamespace(name="World of Tanks Console")), SimpleNamespace(game=None)]
+        titles = known_game_titles(inv)
+        self.assertEqual(titles, {"world of tanks console"})
+        # the exclusion "World of Tanks" then stays fuzzy and excludes the Console, the same in the UI mark
+        g = {"name": "World of Tanks Console", "farmable": True}
+        s.mark_excluded(g, ["World of Tanks"], titles)
+        self.assertFalse(g["farmable"])
+
+    def test_no_queue_or_exclusion_check_is_left_on_the_plain_fuzzy_match(self):
         src = inspect.getsource(twitch)
-        self.assertNotIn("smart_game_match(name, p)", src)
-        self.assertNotIn("smart_game_match(gname, ex)", src)
-        self.assertNotIn("smart_game_match(game.name, ex)", src)
-        notify = inspect.getsource(twitch.Twitch._notify_queue_events)
-        self.assertIn("list_entry_matches", notify)
+        for old in ("smart_game_match(name, p)", "smart_game_match(gname, ex)", "smart_game_match(game.name, ex)",
+                    "smart_game_match(c.game.name, entry)", "smart_game_match(cg_name, p_name)"):
+            self.assertNotIn(old, src)
 
 
 if __name__ == "__main__":
