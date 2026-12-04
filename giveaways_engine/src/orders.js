@@ -98,6 +98,22 @@ export const slugFromUrl = url => {
   }
 };
 
+/** The Epic game id of a store page URL: its slug, never its query (?lang=en-US is no valid file name part on Windows). */
+export const epicGameId = url => slugFromUrl(url);
+
+/** Moves ids saved with a query by older versions to the plain id, unless that id is already saved. Returns how many moved. */
+export const migrateQueryGameIds = userData => {
+  let moved = 0;
+  for (const key of Object.keys(userData)) {
+    const plain = key.split(/[?#]/)[0];
+    if (plain === key || plain in userData) continue;
+    userData[plain] = userData[key];
+    delete userData[key];
+    moved++;
+  }
+  return moved;
+};
+
 /**
  * The slugs of the games that Epic's promotions list (freeGamesPromotions) sells at exactly 0 right now: a running
  * promotional offer and `discountPrice === 0`. Anything else (a discount, a coming offer, an expired one) is left out.

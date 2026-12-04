@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from 'fs';
 import { resolve, jsonDb, datetime, filenamify, prompt, notify, html_game_list, handleSIGINT, recordClaimStat, getStatsSummary, loginHint, markSignedIn, markSignedOut } from './src/util.js';
 import { cfg } from './src/config.js';
 import { clickOnlyIfFree } from './src/checkout.js';
-import { acceptEuAgreement, acceptEulaIfShown, clickGetIfFree, confirmEpicAccount, isEpicLoginPage, enterParentalPin, fetchFreePromoSlugs, pageOrderTarget, slugFromUrl, promoFreeForPage, recordRefusal, settleModals } from './src/orders.js';
+import { acceptEuAgreement, acceptEulaIfShown, clickGetIfFree, confirmEpicAccount, epicGameId, isEpicLoginPage, migrateQueryGameIds, enterParentalPin, fetchFreePromoSlugs, pageOrderTarget, slugFromUrl, promoFreeForPage, recordRefusal, settleModals } from './src/orders.js';
 import { writeRunReport } from './src/runsummary.js';
 import { findEpicHundredOff, scanDue } from './src/discounts.js';
 import { claimFailureLine, isBrowserGone, locatePurchaseButton, saveClaimDiagnostics, waitForClaimButton } from './src/epic_page.js';
@@ -217,6 +217,7 @@ try {
   console.log(`Signed in as ${user}`);
   await markSignedIn('epic', user);
   db.data[user] ||= {};
+  migrateQueryGameIds(db.data[user]);
   if (cfg.time) console.timeEnd('login');
   if (cfg.time) console.time('claim all games');
 
@@ -350,7 +351,7 @@ try {
     } else {
       title = await page.locator('h1').first().innerText();
     }
-    const game_id = page.url().split('/').pop();
+    const game_id = epicGameId(page.url());
     const existedInDb = db.data[user][game_id];
     // A new entry starts as failed, like Fab and Unity: only a confirmed claim or a game seen in the library makes it owned
     db.data[user][game_id] ||= { title, time: datetime(), url: page.url(), status: 'failed' }; // this will be set on the initial run only!
