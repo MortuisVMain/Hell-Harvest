@@ -6934,6 +6934,18 @@ var slugFromUrl = (url) => {
     return "";
   }
 };
+var epicGameId = (url) => slugFromUrl(url);
+var migrateQueryGameIds = (userData) => {
+  let moved = 0;
+  for (const key of Object.keys(userData)) {
+    const plain = key.split(/[?#]/)[0];
+    if (plain === key || plain in userData) continue;
+    userData[plain] = userData[key];
+    delete userData[key];
+    moved++;
+  }
+  return moved;
+};
 var freePromoSlugs = (elements, now = Date.now()) => {
   const slugs = /* @__PURE__ */ new Set();
   for (const el of Array.isArray(elements) ? elements : []) {
@@ -7475,6 +7487,7 @@ try {
   console.log(`Signed in as ${user}`);
   await markSignedIn("epic", user);
   db.data[user] ||= {};
+  migrateQueryGameIds(db.data[user]);
   if (cfg.time) console.timeEnd("login");
   if (cfg.time) console.time("claim all games");
   const game_loc = page.locator('a:has(span:text-is("Free Now")), a:has(span:text-is("\u0411\u0435\u0441\u043F\u043B\u0430\u0442\u043D\u043E \u0441\u0435\u0439\u0447\u0430\u0441"))');
@@ -7599,7 +7612,7 @@ try {
     } else {
       title = await page.locator("h1").first().innerText();
     }
-    const game_id = page.url().split("/").pop();
+    const game_id = epicGameId(page.url());
     const existedInDb = db.data[user][game_id];
     db.data[user][game_id] ||= { title, time: datetime(), url: page.url(), status: "failed" };
     console.log("Current free game:", lavender(title));
