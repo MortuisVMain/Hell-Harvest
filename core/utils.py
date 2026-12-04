@@ -513,6 +513,15 @@ def smart_game_match(candidate: str, target: str) -> bool:
     return False
 
 
+def list_entry_matches(name: str, entry: str, known_titles) -> bool:
+    """A queue or exclusion entry vs a game. An entry that is itself the exact name (clean_title) of a game Twitch lists
+    means that game only: "World of Tanks" never takes "World of Tanks Console". Any other entry matches as
+    smart_game_match, so an older short entry ("Hunt: Showdown") still finds the full title."""
+    if clean_title(entry) in known_titles:
+        return clean_title(name) == clean_title(entry)
+    return smart_game_match(name, entry)
+
+
 def trophies_show_completed(journal_text: str, game_name: str, campaign_name: str, drop_names: list) -> bool:
     """True when every drop of this very campaign is journaled as claimed.
 

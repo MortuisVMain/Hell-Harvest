@@ -54,7 +54,7 @@ from twitch import Twitch
 from android_login import TokenCheckFailed, TokenRejected, CookieSaveFailed, auth_client_name, sign_in_with_token
 from settings import Settings, default_settings as devilxd_default_settings
 from constants import COOKIES_PATH, LOG_PATH, SETTINGS_PATH, State, PriorityMode, DEFAULT_SERVICE_PORT, TEST_MODE, STEAM_IDLE_LIVE
-from utils import json_load, json_save, smart_game_match, clean_title, campaign_farmability, campaign_remaining_watch_minutes
+from utils import json_load, json_save, smart_game_match, list_entry_matches, clean_title, campaign_farmability, campaign_remaining_watch_minutes
 from campaigns_fetcher import CAMPAIGNS_FETCHER
 from giveaways_controller import ENGINE_INCOMPLETE_MARK, GiveawaysOrchestrator, BROWSER_CHOICES, parse_browser, resolve_fgc_root
 from giveaways_controller import _refusal_text as giveaways_refusal_text
@@ -239,11 +239,11 @@ _REFUSALS = RefusalLog()
 EXCLUDED_REASON = "в исключениях: не фармится"
 
 
-def mark_excluded(g: dict, excluded) -> None:
+def mark_excluded(g: dict, excluded, known_titles: "set[str] | frozenset[str]" = frozenset()) -> None:
     """The engine never farms an excluded game, even a queued one (twitch.py wanted_games, same name matching): the
     state says so, so a game in both lists is not shown as running. The catalog dicts are cached between polls, so a
     game taken out of the exclusions loses the mark."""
-    if any(smart_game_match(g.get("name", ""), ex) for ex in excluded):
+    if any(list_entry_matches(g.get("name", ""), ex, known_titles) for ex in excluded):
         g["farmable"], g["not_farmable_reason"] = False, EXCLUDED_REASON
     elif g.get("not_farmable_reason") == EXCLUDED_REASON:
         g.pop("farmable", None)
@@ -747,6 +747,7 @@ class SentinelSupervisor:
             user_linked_set = {str(k).strip().lower() for k in self.settings.get("user_linked_games", [])}
             trophy_games_set = {t.get("game", "").strip().lower() for t in trophies if t.get("game")}
             excluded = self.settings.get("excluded_games", [])
+            known_titles = {clean_title(g.get("name", "")) for g in catalog_games}
 
             for g in catalog_games:
                 gn = g.get("name", "").strip().lower()
@@ -821,7 +822,7 @@ class SentinelSupervisor:
                         # the public catalog lists it, but the engine's inventory has no such campaign: it cannot be farmed
                         g["farmable"] = False
                         g["not_farmable_reason"] = "кампании нет в инвентаре Twitch"
-                mark_excluded(g, excluded)
+                mark_excluded(g, excluded, known_titles)
 
             # Also synthesize any campaigns from inventory that have claimed drops or are finished, but not yet in catalog
             matched_cat_names = {g.get("name", "").strip().lower() for g in catalog_games}
