@@ -124,6 +124,8 @@ export const SETTINGS: Record<string, string> = {
   'Кампания из очереди сначала добирает дневную цель, потом Hell Harvest возвращается к дропам. Около часа в день.': 'A queued campaign first finishes its daily goal, then Hell Harvest goes back to drops. About an hour a day.',
   'Сам добавлять новые кампании в очередь': 'Add new campaigns to the queue automatically',
   'Только кампании с просмотром и найденной категорией. Платные условия никогда.': 'Only campaigns with watch time and a found category. Paid conditions never.',
+  'Фармить кампании со значками': 'Farm badge campaigns',
+  'Дропы, где награда — значок или смайл Twitch, для всех игр. Для игр в очереди они фармятся и без этого.': 'Drops whose reward is a Twitch badge or emote, for every game. Games in the queue farm them without this.',
   'Выключенная вкладка пропадает из шапки и палитры команд.': 'A tab that is turned off disappears from the header and the command palette.',
   'Полка игр': 'Game shelf',
   'Скрыть вкладку. Сканер игр продолжит работать для очереди.': 'Hide the tab. The game scanner keeps working for the queue.',

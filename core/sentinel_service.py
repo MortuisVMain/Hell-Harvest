@@ -173,6 +173,7 @@ SUPERVISOR_DEFAULTS = {
     "giveaways_enabled": True,
     "reward_campaigns_enabled": False,  # show Twitch reward campaigns on the dashboard and farm their watch time (subs are never bought)
     "reward_daily_slot": True,  # a queued reward campaign takes the daily slot before drops until today's goal is reached
+    "farm_badge_campaigns": False,  # farm badge/emote drop campaigns of every game; queued games farm them anyway
     "reward_auto_queue": False,  # append new farmable reward campaigns (watch goal + category) to the end of the queue
     "hidden_reward_campaigns": [],  # reward campaign ids the user hid: kept in the state with hidden=true, never farmed
     "reward_campaign_categories": {},  # reward campaign id -> category name chosen by the user (empty name removes it)

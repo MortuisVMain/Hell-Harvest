@@ -2614,7 +2614,7 @@ def test_listed_but_unfarmable_campaign_never_reads_as_available():
     now = datetime.now(timezone.utc)
     def camp(**kw):
         base = dict(finished=False, _valid=True, ends_at=now + timedelta(days=1), starts_at=now - timedelta(hours=1),
-                    eligible=True, can_earn_within=lambda stamp: True)
+                    eligible=True, has_badge_or_emote=False, badges_wanted=False, can_earn_within=lambda stamp: True)
         base.update(kw)
         return SimpleNamespace(**base)
     assert campaign_farmability(camp()) == (True, "")
@@ -5095,7 +5095,8 @@ def test_auto_shutdown_can_be_cancelled_and_engine_flags_apply():
     assert not done([], ["Rust"]), "an empty inventory is no finish"
     assert done([campaign(drop("Other", False)), campaign(drop("Rust", True))], ["Rust"]), "only priority games count"
 
-    client = types.SimpleNamespace(claim_channel_points_enabled=True, auto_claim_drops_enabled=True, streamer_watchdog_enabled=True)
+    client = types.SimpleNamespace(claim_channel_points_enabled=True, auto_claim_drops_enabled=True, streamer_watchdog_enabled=True,
+                                   settings=types.SimpleNamespace(enable_badges_emotes=False))
     engine_flags.apply_engine_flags(client, {"claim_channel_points": False, "auto_claim_drops": False, "streamer_watchdog_enabled": False})
     assert (client.claim_channel_points_enabled, client.auto_claim_drops_enabled, client.streamer_watchdog_enabled) == (False, False, False)
     engine_flags.apply_engine_flags(client, {})
