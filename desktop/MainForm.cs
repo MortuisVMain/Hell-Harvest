@@ -1880,11 +1880,17 @@ namespace TwitchDropsSentinel
 
                         // the exe an update swapped in; a copy still under the old name hands itself over to HellHarvest.exe when it starts
                         string targetExe = AppIds.ExeNames.Select(n => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, n)).FirstOrDefault(File.Exists) ?? "";
+                        // Started by explorer (DCOM), not as our child: a child inherits our job object, and when the app was once launched
+                        // from a packaged app (Claude Desktop, MSIX) Windows kills that whole job on the packaged app's update (2026-12-05 03:59).
+                        // explorer passes no arguments: the --restarted marker goes as a file the new copy reads and removes.
+                        string exe = targetExe.Length > 0 ? targetExe : Application.ExecutablePath;
+                        try { RestartHandoff.WriteMarker(AppDomain.CurrentDomain.BaseDirectory, DateTime.UtcNow); }
+                        catch (Exception ex) { LogDesktopError("restart marker", ex); }
                         Process.Start(new ProcessStartInfo
                         {
-                            FileName = targetExe.Length > 0 ? targetExe : Application.ExecutablePath,
-                            Arguments = RestartHandoff.RestartArguments(),
-                            UseShellExecute = true,
+                            FileName = "explorer.exe",
+                            Arguments = $"\"{exe}\"",
+                            UseShellExecute = false,
                             WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
                         });
                         Environment.Exit(0);

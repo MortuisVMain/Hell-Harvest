@@ -12,9 +12,29 @@ namespace TwitchDropsSentinel
         public static bool IsRestarted(string[]? args) =>
             args != null && args.Any(a => a.Equals(RestartedArg, StringComparison.OrdinalIgnoreCase));
 
-        public static bool ShouldWaitForMutex(bool isNewInstance, string[]? args) => !isNewInstance && IsRestarted(args);
+        public static bool ShouldWaitForMutex(bool isNewInstance, bool restarted) => !isNewInstance && restarted;
 
         public static string RestartArguments() => RestartedArg;
+
+        /// <summary>The restart goes through explorer.exe (outside our job object), which passes no arguments, so the marker travels as a file.</summary>
+        public const string MarkerFile = "restart.handoff";
+        public static readonly TimeSpan MarkerMaxAge = TimeSpan.FromSeconds(30);
+
+        public static void WriteMarker(string dir, DateTime utcNow) =>
+            File.WriteAllText(Path.Combine(dir, MarkerFile), utcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        /// <summary>True for a marker written in the last 30 s; the file is removed either way, so a stale one never makes a later start wait.</summary>
+        public static bool ConsumeMarker(string dir, DateTime utcNow)
+        {
+            string path = Path.Combine(dir, MarkerFile);
+            if (!File.Exists(path)) return false;
+            string text = File.ReadAllText(path).Trim();
+            File.Delete(path);
+            if (!long.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long ticks)
+                || ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks) return false;
+            var age = utcNow - new DateTime(ticks, DateTimeKind.Utc);
+            return age >= TimeSpan.Zero && age <= MarkerMaxAge;
+        }
 
         /// <summary>True when the mutex is ours: free, or abandoned by a parent that exited without releasing. False on timeout.</summary>
         public static bool TryAcquire(Mutex mutex, int timeoutMs)

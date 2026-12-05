@@ -231,7 +231,10 @@ namespace TwitchDropsSentinel
                 return;
             }
 
-            if (RestartHandoff.ShouldWaitForMutex(isNewInstance, args) && _instance != null)
+            bool restarted = RestartHandoff.IsRestarted(args);
+            try { restarted |= RestartHandoff.ConsumeMarker(AppDomain.CurrentDomain.BaseDirectory, DateTime.UtcNow); }
+            catch (Exception ex) { LogCrash("RestartHandoff marker", ex); }
+            if (RestartHandoff.ShouldWaitForMutex(isNewInstance, restarted) && _instance != null)
             {
                 // Started by the restart of the previous window, which still holds the mutex until its process is gone.
                 isNewInstance = _instance.TryAcquireAll(TimeSpan.FromMilliseconds(RestartHandoff.MutexWaitMs));

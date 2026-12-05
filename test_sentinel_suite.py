@@ -7085,6 +7085,19 @@ def test_shell_opens_only_checked_web_links():
     print("      Shell link policy: PASS [OK]")
 
 
+def test_host_restart_is_not_a_child_of_the_old_host():
+    print("[restart] The restart after an update starts the new host through explorer.exe, outside the old host's job object...")
+    form = (WORKSPACE / "desktop" / "MainForm.cs").read_text(encoding="utf-8")
+    start = form.index('type == "RESTART_APP"')
+    branch = form[start:form.index('type == "RUN_DIAGNOSTICS"', start)]
+    assert 'FileName = "explorer.exe"' in branch, "a child process inherits the job; Windows killed it with Claude Desktop's update (2026-12-05)"
+    assert "UseShellExecute = true" not in branch, "the restart must not start the exe as our own child"
+    assert "RestartHandoff.WriteMarker" in branch, "explorer passes no arguments: the restart marker goes as a file"
+    program = (WORKSPACE / "desktop" / "Program.cs").read_text(encoding="utf-8")
+    assert "RestartHandoff.ConsumeMarker" in program, "the new copy reads the marker file and waits for the old copy's mutex"
+    print("      Restart outside the job: PASS [OK]")
+
+
 def test_devtools_are_off_in_release_builds():
     print("[security] WebView2: DevTools are on only in Debug builds or with SENTINEL_DEVTOOLS=1...")
     form = (WORKSPACE / "desktop" / "MainForm.cs").read_text(encoding="utf-8")
@@ -9206,6 +9219,7 @@ if __name__ == "__main__":
         test_coro_unless_closed_cancels_its_children_with_the_caller,
         test_shell_opens_only_checked_web_links,
         test_devtools_are_off_in_release_builds,
+        test_host_restart_is_not_a_child_of_the_old_host,
         test_update_archive_is_checked_against_the_published_sha256,
         test_logout_really_signs_out,
         test_logout_failure_paths_never_keep_the_old_session,
