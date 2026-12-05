@@ -54,9 +54,15 @@ namespace TwitchDropsSentinel
         {
             try
             {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings"))
+                {
+                    bool? fromRegistry = ProxyOverride.LoopbackBypassed(key?.GetValue("ProxyEnable") is int on ? on : 0,
+                        key?.GetValue("ProxyOverride") as string, key?.GetValue("AutoConfigURL") as string);
+                    if (fromRegistry is bool known) return known;
+                }
                 return WebRequest.GetSystemWebProxy().IsBypassed(new Uri($"http://127.0.0.1:{port}"));
             }
-            catch (Exception ex) when (ex is UriFormatException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is UriFormatException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.SecurityException or IOException)
             {
                 Debug.WriteLine("HostRows: system proxy unreadable: " + ex.Message);
                 return true;
@@ -105,6 +111,17 @@ namespace TwitchDropsSentinel
                 if (!entries.Contains(needed, StringComparer.OrdinalIgnoreCase)) entries.Add(needed);
             }
             return string.Join(";", entries);
+        }
+
+        /// <summary>Whether 127.0.0.1 goes direct, judged from the WinINet values (.NET IsBypassed ignores ProxyOverride).
+        /// Null when only a PAC script decides, which the registry cannot answer.</summary>
+        public static bool? LoopbackBypassed(int proxyEnable, string? proxyOverride, string? autoConfigUrl)
+        {
+            var entries = (proxyOverride ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Select(e => e.Trim()).ToList();
+            if (entries.Contains("<-loopback>", StringComparer.OrdinalIgnoreCase)) return false;
+            if (entries.Any(e => e is "*" or "127.*" or "127.0.*" or "127.0.0.*" or "127.0.0.1")) return true;
+            if (proxyEnable == 1) return false;
+            return string.IsNullOrWhiteSpace(autoConfigUrl) ? true : null;
         }
     }
 

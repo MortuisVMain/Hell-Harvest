@@ -63,6 +63,17 @@ Check(ProxyOverride.Merge("127.0.0.1;localhost") == "127.0.0.1;localhost", "merg
 Check(ProxyOverride.Merge(ProxyOverride.Merge("a")) == ProxyOverride.Merge("a"), "merge: applying twice equals once");
 Check(!ProxyOverride.Merge("<-loopback>;x").Contains("<-loopback>"), "merge: <-loopback> (forces local traffic into the proxy) is removed");
 
+// ---- 2b. bypass state read from the registry values (.NET IsBypassed ignored ProxyOverride in the live run) ----
+Check(ProxyOverride.LoopbackBypassed(0, null, null) == true, "bypass: no proxy at all is direct");
+Check(ProxyOverride.LoopbackBypassed(1, null, null) == false, "bypass: a manual proxy without exceptions catches 127.0.0.1");
+Check(ProxyOverride.LoopbackBypassed(1, "*.corp;<local>", null) == false, "bypass: <local> (dotless names) does not cover 127.0.0.1");
+Check(ProxyOverride.LoopbackBypassed(1, ProxyOverride.Merge("*.corp"), null) == true, "bypass: the merged list (what the fix writes) is bypassed");
+Check(ProxyOverride.LoopbackBypassed(1, " 127.0.0.1 ; localhost ", null) == true, "bypass: spaces around entries are ignored");
+Check(ProxyOverride.LoopbackBypassed(1, "127.*", null) == true && ProxyOverride.LoopbackBypassed(1, "*", null) == true, "bypass: wildcards covering 127.0.0.1 count");
+Check(ProxyOverride.LoopbackBypassed(1, "127.0.0.1;<-loopback>", null) == false, "bypass: <-loopback> forces local traffic into the proxy");
+Check(ProxyOverride.LoopbackBypassed(0, null, "http://wpad/proxy.pac") == null, "bypass: a PAC script cannot be judged from the registry");
+Check(ProxyOverride.LoopbackBypassed(1, "127.0.0.1", "http://wpad/proxy.pac") == true, "bypass: with a PAC script the manual exception still decides when present");
+
 // ---- 3. patch zip ----
 Check(PatchZip.UrlFor("4.4.11") == "https://github.com/MortuisVMain/Hell-Harvest/releases/download/v4.4.11/Hell_Harvest_Patch_v4.4.11.zip", "patch url: running version release asset");
 Check(PatchZip.UrlFor("4.4.11-beta") == null && PatchZip.UrlFor("../x") == null && PatchZip.UrlFor(null) == null && PatchZip.UrlFor("4.4") == null, "patch url: only plain x.y.z");
