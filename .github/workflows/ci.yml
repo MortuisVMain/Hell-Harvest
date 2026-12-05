@@ -59,3 +59,9 @@ jobs:
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { throw "Helper checks failed with exit code $code" }
+
+      - name: Build maintenance helper and run its offline checks
+        run: |
+          dotnet build tools/maintenance_helper/HellHarvestMaintenance.csproj -c Release
+          dotnet run --project tools/maintenance_helper_check/MaintenanceHelperCheck.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Maintenance helper checks failed with exit code $LASTEXITCODE" }

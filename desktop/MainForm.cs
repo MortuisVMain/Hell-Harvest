@@ -565,7 +565,7 @@ namespace TwitchDropsSentinel
 
         private static System.Net.Http.HttpClient CreateHostHttp()
         {
-            var client = new System.Net.Http.HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            var client = LoopbackHttp.Create(Timeout.InfiniteTimeSpan);
             client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, LocalApiToken.Current);
             return client;
         }
@@ -866,7 +866,11 @@ namespace TwitchDropsSentinel
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                 using var res = await ProbeServiceAsync(cts.Token);
 
-                if (!res.IsSuccessStatusCode) return false;
+                if (!res.IsSuccessStatusCode)
+                {
+                    NoteProbe(false, ServiceProbe.DescribeStatus(res.StatusCode));
+                    return false;
+                }
 
                 try
                 {
@@ -900,18 +904,29 @@ namespace TwitchDropsSentinel
                 }
                 catch { }
 
+                NoteProbe(true, null);
                 return true;
 
             }
 
-            catch
+            catch (Exception ex)
 
             {
 
+                NoteProbe(false, ServiceProbe.Describe(ex));
                 return false;
 
             }
 
+        }
+
+        private readonly ProbeFailureStreak _probeStreak = new();
+
+        /// <summary>Logs the first failed probe of a streak and the end of the streak, not every 4-second tick.</summary>
+        private void NoteProbe(bool ok, string? reason)
+        {
+            string? line = _probeStreak.Record(ok, reason);
+            if (line != null) LogDesktopError("service probe", new InvalidOperationException(line));
         }
 
         private static void CleanupStalePort28492()
@@ -1884,15 +1899,25 @@ namespace TwitchDropsSentinel
                         // from a packaged app (Claude Desktop, MSIX) Windows kills that whole job on the packaged app's update (2026-12-05 03:59).
                         // explorer passes no arguments: the --restarted marker goes as a file the new copy reads and removes.
                         string exe = targetExe.Length > 0 ? targetExe : Application.ExecutablePath;
-                        try { RestartHandoff.WriteMarker(AppDomain.CurrentDomain.BaseDirectory, DateTime.UtcNow); }
+                        bool markerWritten = false;
+                        try { RestartHandoff.WriteMarker(RestartHandoff.MarkerDir(AppDomain.CurrentDomain.BaseDirectory), DateTime.UtcNow); markerWritten = true; }
                         catch (Exception ex) { LogDesktopError("restart marker", ex); }
-                        Process.Start(new ProcessStartInfo
+                        try
                         {
-                            FileName = "explorer.exe",
-                            Arguments = $"\"{exe}\"",
-                            UseShellExecute = false,
-                            WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
-                        });
+                            if (!markerWritten) throw new IOException("no restart marker: starting directly with --restarted");
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = "explorer.exe",
+                                Arguments = $"\"{exe}\"",
+                                UseShellExecute = false,
+                                WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+                            });
+                        }
+                        catch (Exception ex)
+                        {
+                            LogDesktopError("restart through explorer", ex);
+                            StartRestartFallback(exe);
+                        }
                         Environment.Exit(0);
 
                     }));
@@ -1911,6 +1936,14 @@ namespace TwitchDropsSentinel
                 else if (type == "HEALTH_FIX")
                 {
                     RunHealthFixAsync(root.TryGetProperty("id", out var fixIdProp) && fixIdProp.ValueKind == JsonValueKind.String ? fixIdProp.GetString() ?? "" : "");
+                }
+                else if (type == "STEP_ACTION")
+                {
+                    RunStepAction(root.TryGetProperty("action", out var stepActionProp) && stepActionProp.ValueKind == JsonValueKind.String ? stepActionProp.GetString() : null);
+                }
+                else if (type == "MAINTENANCE_STATUS" || type == "MAINTENANCE_INSTALL" || type == "MAINTENANCE_UNINSTALL")
+                {
+                    RunMaintenanceMessageAsync(type);
                 }
                 else if (type == "OPEN_TWITCH_ACTIVATE")
                 {
@@ -4125,7 +4158,7 @@ else
                     }
                     bool ru = StartConflict.IsRussian(backend.ProjectRoot, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
                     string version = StartConflict.ReadVersion(backend.ProjectRoot) ?? "unknown";
-                    var result = ServiceDiagnostics.Run(new DiagnosticsInput(ServicePort, baseDir, Directory.GetCurrentDirectory(), tracked, starts, LocalApiToken.Current, version, ru, crashBackoff));
+                    var result = ServiceDiagnostics.Run(new DiagnosticsInput(ServicePort, baseDir, Directory.GetCurrentDirectory(), tracked, starts, LocalApiToken.Current, version, ru, crashBackoff, _probeStreak.LastFailure));
                     if (closeNote.Length > 0)
                     {
                         var checks = result.Checks.Append(new DiagnosticCheck("close", "fail", ru ? "Закрытие чужой службы" : "Closing the other service", closeNote, "")).ToList();
@@ -4156,6 +4189,24 @@ else
             });
         }
 
+        /// <summary>The restart when explorer.exe cannot be used: the old direct start (a child of this process) with the --restarted argument.</summary>
+        private static void StartRestartFallback(string exe)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = exe,
+                    Arguments = RestartHandoff.RestartArguments(),
+                    UseShellExecute = true,
+                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+                });
+            }
+            catch (Exception ex) { LogDesktopError("restart direct start", ex); }
+        }
+
+        private static readonly SemaphoreSlim ElevatedFixGate = new(1, 1);
+
         /// <summary>Runs one fix off the UI thread: the window data reset here, every other fix through the service. Posts FIX_RESULT, then runs the diagnostics again.</summary>
         private void RunHealthFixAsync(string fixId)
         {
@@ -4172,6 +4223,17 @@ else
                             ? new FixResult(fixId, true, ru ? "Сброс запланирован: перезапустите приложение, и данные окна удалятся при старте." : "Reset scheduled: restart the app and the window data is deleted at the start.", Restart: true)
                             : new FixResult(fixId, false, (ru ? "Не удалось запланировать сброс: " : "Could not schedule the reset: ") + scheduleError);
                     }
+                    else if (fixId == "service_restart") result = RestartServiceFix(ru);
+                    else if (fixId == "close_other") result = CloseOtherFix(ru);
+                    else if (fixId == "proxy_loopback_bypass") result = HostFixes.ApplyProxyBypass(ru);
+                    else if (fixId == "repair_install") result = HostFixes.RepairInstall(AppDomain.CurrentDomain.BaseDirectory, RunningVersion(), ru);
+                    else if (MaintenanceProtocol.IsKnown(fixId))
+                    {
+                        // one elevated fix at a time: two HEALTH_FIX messages must not raise two UAC prompts or run the helper twice
+                        ElevatedFixGate.Wait();
+                        try { result = MaintenanceClient.Run(fixId, AppDomain.CurrentDomain.BaseDirectory, ru); }
+                        finally { ElevatedFixGate.Release(); }
+                    }
                     else
                     {
                         result = ServiceDiagnostics.PostFix(ServicePort, LocalApiToken.Current, fixId, ru);
@@ -4184,6 +4246,114 @@ else
                 }
                 PostToPage(ServiceDiagnostics.FixResultJson(result, LocalApiToken.Current), "fix result");
                 RunDiagnosticsAsync(null);
+            });
+        }
+
+        /// <summary>The version of the running exe (x.y.z), not of the files on disk: the repair downloads the archive of exactly this release.</summary>
+        private static string? RunningVersion()
+        {
+            string? v = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return v?.Split('+')[0];
+        }
+
+        private static bool IsRussianUi()
+        {
+            var backend = ServiceDiagnostics.ResolveBackend(AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory());
+            return StartConflict.IsRussian(backend.ProjectRoot, System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        }
+
+        /// <summary>The "restart service" fix: the same kill-and-start the watchdog does, then up to 15 s of waiting for the service to answer.</summary>
+        private FixResult RestartServiceFix(bool ru)
+        {
+            int? oldPid = _restartPolicy.TrackedPid;
+            BeginInvoke(new Action(() => ApplyRestartDecision(new RestartDecision(RestartAction.KillAndStart, "restart requested from the health panel", CleanStalePort: true))));
+            for (int i = 0; i < 15; i++)
+            {
+                Thread.Sleep(1000);
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    using var res = ProbeServiceAsync(cts.Token).GetAwaiter().GetResult();
+                    int? newPid = _restartPolicy.TrackedPid;
+                    if (res.IsSuccessStatusCode && newPid != null && newPid != oldPid) // an answer from the old process does not count
+                    {
+                        Debug.WriteLine($"service_restart: PID {oldPid?.ToString() ?? "none"} -> {newPid}, the service answers");
+                        return new FixResult("service_restart", true, ru ? "Служба перезапущена и отвечает." : "The service was restarted and answers.", Done: new[] { ru ? "Служба перезапущена." : "The service was restarted." });
+                    }
+                }
+                catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or OperationCanceledException)
+                {
+                    Debug.WriteLine("service_restart: not answering yet: " + ex.Message);
+                }
+            }
+            return new FixResult("service_restart", false, ru ? "Служба запущена, но ещё не отвечает." : "The service was started but does not answer yet.",
+                Steps: new[] { ru ? "Подождите минуту и нажмите «Проверить снова»." : "Wait a minute and press Check again.", ru ? "Если не отвечает, откройте папку логов и посмотрите sentinel_stderr.log." : "If it still does not answer, open the logs folder and read sentinel_stderr.log." });
+        }
+
+        /// <summary>The "close the other copy" fix: every listener on the port except this copy's own service goes through TryCloseOther (python only).</summary>
+        private FixResult CloseOtherFix(bool ru)
+        {
+            int? trackedPid = null;
+            var current = _pythonBackendProcess;
+            try { if (current is { HasExited: false }) trackedPid = current.Id; }
+            catch (InvalidOperationException ex) { LogDesktopError("close_other: tracked pid", ex); }
+            var others = ServiceDiagnostics.FindListeners(ServicePort).Where(p => p != trackedPid).ToList();
+            var done = new List<string>();
+            string lastError = ru ? "на порту нет чужой службы" : "no other service holds the port";
+            foreach (int pid in others)
+            {
+                if (ServiceDiagnostics.TryCloseOther(ServicePort, pid, trackedPid, out string error)) done.Add(ru ? $"Закрыт процесс PID {pid}." : $"Closed process PID {pid}.");
+                else lastError = error;
+            }
+            if (done.Count > 0)
+                return new FixResult("close_other", true, ru ? "Чужая служба закрыта: приложение запустит свою в течение нескольких секунд." : "The other service is closed: the app starts its own within a few seconds.", Done: done);
+            return new FixResult("close_other", false, (ru ? "Не удалось закрыть: " : "Could not close it: ") + lastError,
+                Steps: new[] { ru ? "Закройте другую копию Hell Harvest, в том числе значок в трее." : "Close the other Hell Harvest copy, also its tray icon.", ru ? "Если не помогло, завершите python.exe в Диспетчере задач." : "If that did not help, end python.exe in Task Manager." });
+        }
+
+        /// <summary>STEP_ACTION from the page: only the fixed types of StepActionTypes, each a fixed command.</summary>
+        private void RunStepAction(string? action)
+        {
+            try
+            {
+                var backend = ServiceDiagnostics.ResolveBackend(AppDomain.CurrentDomain.BaseDirectory, Directory.GetCurrentDirectory());
+                var command = StepActionTypes.Resolve(action, backend.ProjectRoot, AppDomain.CurrentDomain.BaseDirectory);
+                if (command == null)
+                {
+                    LogDesktopError("step action refused", new InvalidOperationException("not a known action: " + (action ?? "null")));
+                    return;
+                }
+                Process.Start(new ProcessStartInfo { FileName = command.Value.File, Arguments = command.Value.Args, UseShellExecute = true });
+            }
+            catch (Exception ex) { LogDesktopError("step action " + action, ex); }
+        }
+
+        /// <summary>MAINTENANCE_STATUS / INSTALL / UNINSTALL: the helper runs elevated through one UAC prompt; the page always gets MAINTENANCE_STATE.</summary>
+        private void RunMaintenanceMessageAsync(string type)
+        {
+            Task.Run(() =>
+            {
+                string appDir = AppDomain.CurrentDomain.BaseDirectory;
+                bool ru = true;
+                string message = "";
+                bool ok = true;
+                try
+                {
+                    ru = IsRussianUi();
+                    if (type == "MAINTENANCE_INSTALL") (ok, message) = MaintenanceClient.Install(appDir, ru);
+                    else if (type == "MAINTENANCE_UNINSTALL") (ok, message) = MaintenanceClient.Uninstall(appDir, ru);
+                }
+                catch (Exception ex)
+                {
+                    LogDesktopError(type, ex);
+                    ok = false;
+                    message = ex.Message;
+                }
+                if (!ok) LogDesktopError(type, new InvalidOperationException(message));
+                bool installed = false;
+                try { installed = MaintenanceClient.IsInstalled(appDir); }
+                catch (Exception ex) { LogDesktopError("maintenance state", ex); }
+                PostToPage(JsonSerializer.Serialize(new { type = "MAINTENANCE_STATE", installed, ok, message = ServiceDiagnostics.Sanitize(message, LocalApiToken.Current) }), "maintenance state");
             });
         }
 

@@ -234,4 +234,8 @@ export const SETTINGS: Record<string, string> = {
   'запись теперь указывает на другое место, обновите список': 'the entry now points elsewhere, refresh the list',
   'эту запись убрать нельзя': 'this entry cannot be removed',
   'эту запись закрыть нельзя': 'this entry cannot be closed',
+  'Помощник для системных исправлений': 'Helper for system fixes',
+  'Перезапускает службу winnat и синхронизирует время без запроса прав каждый раз. Windows спросит права администратора один раз, при включении.': 'Restarts the winnat service and resyncs the clock without asking for rights every time. Windows asks for administrator rights once, when you turn it on.',
+  'Исправлять автоматически': 'Fix automatically',
+  'Раз в 10 минут Hell Harvest сам чинит безопасное: восстанавливает сеть (кэш DNS), удаляет старые журналы и переустанавливает повреждённый движок раздач. Службу он не перезапускает. Список видно в центре проверки.': 'Every 10 minutes Hell Harvest repairs safe things by itself: repairs the network (DNS cache), deletes old logs and reinstalls a broken giveaways engine. It does not restart the service. The list is shown in the health center.',
 };

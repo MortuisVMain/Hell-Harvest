@@ -20,16 +20,24 @@ namespace TwitchDropsSentinel
         public const string MarkerFile = "restart.handoff";
         public static readonly TimeSpan MarkerMaxAge = TimeSpan.FromSeconds(30);
 
-        public static void WriteMarker(string dir, DateTime utcNow) =>
-            File.WriteAllText(Path.Combine(dir, MarkerFile), utcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        /// <summary>The marker lives in the app's data folder (the install folder may be read-only for the user).</summary>
+        public static string MarkerDir(string baseDir) => Path.Combine(baseDir, "data");
 
-        /// <summary>True for a marker written in the last 30 s; the file is removed either way, so a stale one never makes a later start wait.</summary>
-        public static bool ConsumeMarker(string dir, DateTime utcNow)
+        public static void WriteMarker(string dir, DateTime utcNow)
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, MarkerFile), utcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>True for a marker written in the last 30 s; the file is removed either way, so a stale one never makes a later start wait.
+        /// The marker is parsed first: a failed delete is reported through onDeleteError and never turns a valid marker into "not restarted".</summary>
+        public static bool ConsumeMarker(string dir, DateTime utcNow, Action<Exception>? onDeleteError = null)
         {
             string path = Path.Combine(dir, MarkerFile);
             if (!File.Exists(path)) return false;
             string text = File.ReadAllText(path).Trim();
-            File.Delete(path);
+            try { File.Delete(path); }
+            catch (Exception ex) { onDeleteError?.Invoke(ex); }
             if (!long.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out long ticks)
                 || ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks) return false;
             var age = utcNow - new DateTime(ticks, DateTimeKind.Utc);

@@ -232,7 +232,7 @@ namespace TwitchDropsSentinel
             }
 
             bool restarted = RestartHandoff.IsRestarted(args);
-            try { restarted |= RestartHandoff.ConsumeMarker(AppDomain.CurrentDomain.BaseDirectory, DateTime.UtcNow); }
+            try { restarted |= RestartHandoff.ConsumeMarker(RestartHandoff.MarkerDir(AppDomain.CurrentDomain.BaseDirectory), DateTime.UtcNow, ex => LogCrash("RestartHandoff marker delete", ex)); }
             catch (Exception ex) { LogCrash("RestartHandoff marker", ex); }
             if (RestartHandoff.ShouldWaitForMutex(isNewInstance, restarted) && _instance != null)
             {

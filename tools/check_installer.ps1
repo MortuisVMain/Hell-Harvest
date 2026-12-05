@@ -139,8 +139,26 @@ function Test-IssStatic([string]$Text) {
         "folder: the folder page checks write access"    = "CurPageID = wpSelectDir"
         "folder: no-access message (en)"                 = 'english\.DirNoAccess='
         "folder: no-access message (ru)"                 = 'russian\.DirNoAccess='
+        # maintenance helper (consent page, UAC install that may be declined, guarded uninstall; never in the check build)
+        "helper: consent page after the tasks page"      = 'CreateCustomPage\(wpSelectTasks'
+        "helper: consent texts (ru)"                     = 'russian\.MaintMemo='
+        "helper: consent texts (en)"                     = 'english\.MaintMemo='
+        "helper: installed through runas --install, no path" = "ShellExec\('runas', Exe, '--install', ExpandConstant\('\{sys\}'\)"
+        "helper: marker written by setup after exit 0"   = "if Code = 0 then\s+begin\s+ForceDirectories\(ExtractFileDir\(MaintenanceMarker\)\)"
+        "helper: a declined prompt is logged, setup goes on" = "Log\(Format\('Maintenance helper not installed"
+        "helper: silent setups need /MAINTENANCEHELPER=1" = "'MAINTENANCEHELPER'"
+        "helper: the check build never installs it"      = '#ifdef TEST_BUILD?
+\s*Result := False'
+        "helper: uninstall runs --uninstall with runas"  = "ShellExec\('runas', Exe, '--uninstall', ExpandConstant\('\{sys\}'\)"
+        "helper: uninstall is guarded by the marker"     = 'if not MaintenanceHelperInstalled then Exit'
+        "helper: removed at usUninstall"                 = 'RemoveOwnSchedulerTask;\s+RemoveMaintenanceHelper;'
+        "helper: uninstall removal never in the check build" = '#ifndef TEST_BUILD\s+if not MaintenanceHelperInstalled'
+        "helper: uninstall deletes the marker"           = 'DeleteFile\(MaintenanceMarker\)'
+        "helper: consent names only two actions (en)"    = 'english\.MaintMemo=[^\r\n]*only these two things'
+        "helper: marker is data\maintenance_helper.json" = 'data\\maintenance_helper\.json'
     }
     foreach ($k in $must.Keys) { Assert-That ($Text -match $must[$k]) "static: $k" }
+    Assert-That (-not ($Text -match "write access to the app folder|--install ""|\[UninstallRun\][^\[]*HellHarvestMaintenance")) "static: helper has no folder-rights action, --install takes no path, no install-time-evaluated uninstall entry"
 }
 
 function New-TestFile([string]$Path, [string]$Text) {
@@ -268,6 +286,9 @@ try {
     $exe = Join-Path $installA "HellHarvest.exe"
     foreach ($rel in @("HellHarvest.exe", "uninstall-ids.txt", "core\sentinel_service.py", "steam_idle\SteamIdleProbe.exe", "dist\index.html", "config.json", "assets\app.ico", "portable_runtime\python\python.exe")) {
         Assert-That (Test-Path -LiteralPath (Join-Path $installA $rel)) "installed: $rel"
+    }
+    if (Test-Path -LiteralPath (Join-Path $StageDir "HellHarvestMaintenance.exe")) {
+        Assert-That (Test-Path -LiteralPath (Join-Path $installA "HellHarvestMaintenance.exe")) "installed: HellHarvestMaintenance.exe (bundled helper)"
     }
     Assert-That (-not (Get-ChildItem -LiteralPath $installA -Filter "*.bat" -File -ErrorAction SilentlyContinue)) "launcher .bat is not installed"
     $motw = [bool](Get-Item -LiteralPath $exe -Stream Zone.Identifier -ErrorAction SilentlyContinue)

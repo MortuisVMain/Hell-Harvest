@@ -38,6 +38,24 @@ try
     Check(!RestartHandoff.ConsumeMarker(dir, now), "an unreadable marker is not a restart");
 }
 finally { Directory.Delete(dir, true); }
+
+// the marker lives in <app>\data and the folder is created on write; a failed delete keeps a valid marker valid
+Check(RestartHandoff.MarkerDir("/base") == Path.Combine("/base", "data"), "the marker folder is data under the app folder");
+string appDir = Path.Combine(Path.GetTempPath(), "hh-handoff-app-" + Guid.NewGuid().ToString("N"));
+try
+{
+    string dataDir = RestartHandoff.MarkerDir(appDir);
+    var t0 = new DateTime(2026, 12, 5, 4, 0, 0, DateTimeKind.Utc);
+    RestartHandoff.WriteMarker(dataDir, t0);
+    Check(File.Exists(Path.Combine(appDir, "data", RestartHandoff.MarkerFile)) && !File.Exists(Path.Combine(appDir, RestartHandoff.MarkerFile)), "the marker is written into a data folder created on demand");
+    Exception? deleteError = null;
+    using (var keep = new FileStream(Path.Combine(dataDir, RestartHandoff.MarkerFile), FileMode.Open, FileAccess.Read, FileShare.Read))
+        Check(RestartHandoff.ConsumeMarker(dataDir, t0.AddSeconds(3), ex => deleteError = ex), "a valid marker still counts when the delete fails");
+    Check(deleteError != null, "the failed delete is reported, not swallowed");
+    Check(RestartHandoff.ConsumeMarker(dataDir, t0.AddSeconds(4)), "the undeleted marker is still there and is removed by the next read");
+    Check(!File.Exists(Path.Combine(dataDir, RestartHandoff.MarkerFile)), "the marker is gone after a delete that works");
+}
+finally { Directory.Delete(appDir, true); }
 Check(RestartHandoff.MutexWaitMs >= 10_000 && RestartHandoff.MutexWaitMs <= 15_000, "the wait is bounded to 10-15 s");
 
 // acquiring the mutex of a dying parent
