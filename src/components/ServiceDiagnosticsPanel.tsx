@@ -1,15 +1,19 @@
-import { Loader2, Stethoscope, Wrench, X } from 'lucide-react';
+import { Loader2, Stethoscope, X } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useModalFocus } from '../hooks/useModalFocus';
 import type { SentinelSettings } from '../types';
 import {
-  controlsBusy, countProblems, groupChecks, hostAvailable, noticeFor, noticeOrphan, overallStatus, parseDiagnosticsMessage, parseFixResult, planFix,
-  type DiagnosticCheck, type DiagnosticFix, type FixResult,
+  cancelFixAll, controlsBusy, countProblems, fixAllSummary, groupChecks, hostAvailable, initFixAll, nextFixAllStep, noticeFor, noticeOrphan, overallStatus,
+  parseDiagnosticsMessage, parseFixResult, planFix, planFixAll, stepActionMessage,
+  type AutoFix, type DiagnosticCheck, type DiagnosticFix, type FixAllState, type FixAllSummary, type FixResult,
 } from '../utils/serviceDiagnostics.mjs';
 import { SECTIONS, lastCheckTime, nextSection, parseExportResult, parseHistory } from '../utils/healthCenter.mjs';
 import { useConfirm } from './ConfirmDialog';
 import { HealthWatchCard } from './HealthWatchCard';
-import { AREA_TITLE, DeveloperSection, FixNotice, MaintenanceSection, StatusIcon, SummarySection, type HealthEvent } from './HealthCenterParts';
+import {
+  AREA_TITLE, AutoFixesSection, DeveloperSection, FixAllBar, FixAllSummaryCard, FixButton, FixNotice, MaintenanceSection, StatusIcon, StepsToggle, SummarySection,
+  type HealthEvent,
+} from './HealthCenterParts';
 
 interface Props {
   isOpen: boolean;
@@ -79,6 +83,12 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
   const [copied, setCopied] = useState(false);
   const [fixing, setFixing] = useState<string | null>(null);
   const [notice, setNotice] = useState<FixResult | null>(null);
+  const [autoFixes, setAutoFixes] = useState<AutoFix[]>([]);
+  const [openSteps, setOpenSteps] = useState<Record<string, boolean>>({});
+  const [fixAll, setFixAll] = useState<FixAllState | null>(null);
+  const [fixAllResult, setFixAllResult] = useState<FixAllSummary | null>(null);
+  // The run lives in a ref too: the host message handler is registered once. recheck: a FIX_RESULT came, the next step waits for the checks that follow it
+  const fixAllRef = useRef<{ state: FixAllState; next: string | null; recheck: boolean } | null>(null);
   const [events, setEvents] = useState<HealthEvent[]>([]);
   const [localCheck, setLocalCheck] = useState<number | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -103,10 +113,20 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
     }
   }, []);
 
+  const sendFix = (id: string) => {
+    getWebview()?.postMessage({ type: 'HEALTH_FIX', id });
+    setFixing(id);
+    setRunning(true);
+    setError(null);
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setSection('summary');
     setExportResult(null);
+    fixAllRef.current = null;
+    setFixAll(null);
+    setFixAllResult(null);
     const wv = getWebview();
     if (!wv) return;
     const onMessage = (e: MessageEvent) => {
@@ -122,6 +142,14 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
       }
       const fixResult = parseFixResult(data);
       if (fixResult) {
+        const run = fixAllRef.current;
+        if (run) {  // a "fix all" run: the summary tells the story, the next fix waits for the recheck the host runs after this one
+          const step = nextFixAllStep(run.state, fixResult);
+          if (step.ignored) return;
+          fixAllRef.current = { state: step.state, next: step.next, recheck: true };
+          setFixAll(step.state);
+          return;
+        }
         setNotice(fixResult);
         setFixing(null);  // the host now runs the checks again: the panel stays busy until DIAGNOSTICS_RESULT
         return;
@@ -129,6 +157,19 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
       const result = parseDiagnosticsMessage(data);
       if (!result) return;
       setChecks(result.checks);
+      setAutoFixes(result.autoFixes);
+      const run = fixAllRef.current;
+      if (run?.recheck) {
+        if (run.next) {
+          run.recheck = false;
+          sendFix(run.next);
+          return;
+        }
+        setFixAllResult(fixAllSummary(run.state.results, result.checks));
+        fixAllRef.current = null;
+        setFixAll(null);
+        setFixing(null);
+      }
       setReport(result.report);
       setError(result.error);
       setRunning(false);
@@ -159,9 +200,10 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
     if (!plan) return;
     if (plan.confirm && !(await ask(plan.confirm, 'Выполнить'))) return;
     setNotice(null);
+    setFixAllResult(null);
     plan.messages.forEach(post);
     if (fix.client) {  // the Twitch sign-in page: the host opens it, the page copies the code
-      const said = (ok: boolean, message: string) => setNotice({ id: fix.id, ok, message, restart: false });
+      const said = (ok: boolean, message: string) => setNotice({ id: fix.id, ok, message, restart: false, done: [], steps: [] });
       if (plan.copy) void copyReport(plan.copy).then((ok) => said(ok, ok ? OPENED_AND_COPIED : OPENED_NOT_COPIED));
       else said(true, OPENED_NO_CODE);
       return;
@@ -169,6 +211,26 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
     setFixing(fix.id);
     setRunning(true);
     setError(null);
+  };
+
+  const fixAllPlan = planFixAll(checks, false);
+  const startFixAll = async () => {
+    const plan = planFixAll(checks, busy);
+    if (!plan) return;
+    if (!(await ask('Исправить всё? Будет выполнено по очереди:\n' + plan.confirm, 'Выполнить'))) return;
+    setNotice(null);
+    setFixAllResult(null);
+    const state = initFixAll(plan);
+    fixAllRef.current = { state, next: null, recheck: false };
+    setFixAll(state);
+    sendFix(plan.queue[0]);
+  };
+  const cancelFixAllRun = () => {
+    const run = fixAllRef.current;
+    if (!run) return;
+    run.state = cancelFixAll(run.state);
+    if (run.recheck) run.next = null;  // the current fix already finished: nothing more is sent
+    setFixAll(run.state);
   };
 
   const startExport = (type: 'SAVE_HEALTH_REPORT' | 'COLLECT_HEALTH_LOGS' | 'REPORT_HEALTH_PROBLEM') => {
@@ -225,6 +287,12 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
               busy={busy} events={events} onRun={run} />
           )}
 
+          {section === 'checks' && hasHost && (fixAllPlan || fixAll) && (
+            <FixAllBar count={fixAllPlan?.queue.length ?? 0} busy={busy} run={fixAll} onStart={startFixAll} onCancel={cancelFixAllRun} />
+          )}
+          {section === 'checks' && fixAllResult && <FixAllSummaryCard summary={fixAllResult} onClose={() => setFixAllResult(null)} onRestart={restart} />}
+          {section === 'checks' && <AutoFixesSection fixes={autoFixes} />}
+
           {section === 'checks' && groupChecks(checks).map((group) => (
             <section key={group.area} className="flex flex-col gap-2" aria-labelledby={`diag-area-${group.area}`}>
               <h3 id={`diag-area-${group.area}`} style={{ color: 'var(--text-secondary)', fontSize: 'var(--fs-xs)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{AREA_TITLE[group.area]}</h3>
@@ -241,12 +309,11 @@ export const ServiceDiagnosticsPanel: React.FC<Props> = ({ isOpen, onClose, watc
                         <X className="ui-icon" aria-hidden="true" focusable="false" /> Закрыть старую копию
                       </button>
                     )}
-                    {c.fix && planFix(c.fix, false) && (
-                      <button className="tactile-btn mt-1.5" disabled={busy} onClick={() => startFix(c.fix!)}>
-                        {fixing === c.fix.id
-                          ? <Loader2 className="ui-icon animate-spin" aria-hidden="true" focusable="false" />
-                          : <Wrench className="ui-icon" aria-hidden="true" focusable="false" />} {c.fix.label}
-                      </button>
+                    {c.fix && planFix(c.fix, false) && <FixButton check={c} fixing={fixing} busy={busy} onFix={() => startFix(c.fix!)} />}
+                    {c.steps.length > 0 && c.status !== 'ok' && (
+                      <StepsToggle id={c.id} steps={c.steps} stepActions={c.stepActions} open={openSteps[c.id] === true}
+                        onToggle={() => setOpenSteps((o) => ({ ...o, [c.id]: !o[c.id] }))}
+                        onAction={(type) => { const m = stepActionMessage(type); if (m) post(m); }} />
                     )}
                     {notice && noticeFor(c, notice) && <FixNotice notice={notice} onRestart={restart} />}
                   </div>

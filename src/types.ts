@@ -103,6 +103,7 @@ export interface SentinelSettings {
   reward_campaigns_enabled?: boolean; // show Twitch reward campaigns and farm their watch time (subscriptions are never bought)
   reward_daily_slot?: boolean; // default true: a queued reward campaign takes the daily slot before drops until today's goal is reached
   farm_badge_campaigns?: boolean; // default false: farm badge/emote drop campaigns of every game (queued games farm them anyway)
+  auto_repair_enabled?: boolean; // background self-repair of safe problems; default true
   reward_auto_queue?: boolean; // default false: new farmable reward campaigns are appended to the end of the queue
   hidden_reward_campaigns?: string[]; // campaign ids the user hid: still in the state with hidden=true, never farmed (post the whole list)
   reward_campaign_categories?: Record<string, string>; // campaign id -> category name chosen by the user (post the whole map; an empty name removes an entry)

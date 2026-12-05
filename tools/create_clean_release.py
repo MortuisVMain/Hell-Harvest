@@ -94,6 +94,13 @@ def create_release():
     print("[*] Copying Steam idle helper (steam_idle/)...")
     shutil.copytree(helper_src, RELEASE_DIR / "steam_idle", ignore=shutil.ignore_patterns("*.pdb"))
 
+    # 1c. Maintenance helper (single-file exe at the app root: the installer registers it on request, the host runs it with --once as a fallback)
+    maint_exe = WORKSPACE / "tools" / "maintenance_helper" / "publish" / "HellHarvestMaintenance.exe"
+    if not maint_exe.is_file():
+        raise SystemExit(f"Missing maintenance helper build: {maint_exe} (run the helper dotnet publish first)")
+    print("[*] Copying maintenance helper (HellHarvestMaintenance.exe)...")
+    shutil.copy2(maint_exe, RELEASE_DIR / "HellHarvestMaintenance.exe")
+
     # 2. Dist Frontend Bundle
     dist_src = WORKSPACE / "dist"
     print("[*] Copying frontend bundle (dist/)...")
@@ -247,6 +254,8 @@ def create_release():
         for file in (RELEASE_DIR / "steam_idle").rglob("*"):
             if file.is_file():
                 pzf.write(file, file.relative_to(RELEASE_DIR))
+        # The maintenance helper: installs that predate it get the exe (the host can run it with --once)
+        pzf.write(RELEASE_DIR / "HellHarvestMaintenance.exe", "HellHarvestMaintenance.exe")
         # Include giveaways_engine/
         fgc_dir = RELEASE_DIR / "giveaways_engine"
         if fgc_dir.exists():

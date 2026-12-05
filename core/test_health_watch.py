@@ -399,7 +399,7 @@ def test_the_background_set_has_no_network_check_and_keeps_the_rest():
     assert ids and not any(i.startswith("net_") for i in ids)
     assert all(c.area != "network" for c in health.background_checks())
     assert {"twitch_login", "steam", "giveaways", "system_errors", "settings_config"} <= set(ids)
-    assert len(ids) == len(health.CATALOG) - len(health.NET_TARGETS)
+    assert len(ids) == len([c for c in health.CATALOG if c.area != "network"])
 
 
 def test_a_background_run_never_touches_the_network(tmp_path, monkeypatch):

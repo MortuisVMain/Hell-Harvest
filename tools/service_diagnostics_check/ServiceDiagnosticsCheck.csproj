@@ -11,12 +11,15 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="..\..\desktop\ServiceDiagnostics.cs" />
+    <Compile Include="..\..\desktop\HostRepair.cs" />
+    <Compile Include="..\..\desktop\MaintenanceClient.cs" />
     <Compile Include="..\..\desktop\BackendRestartPolicy.cs" />
     <Compile Include="..\..\desktop\PageCrashGate.cs" />
     <Compile Include="..\..\desktop\HealthFixHost.cs" />
     <Compile Include="..\..\desktop\HealthCenterHost.cs" />
     <Compile Include="..\..\desktop\LocalApiToken.cs" />
     <Compile Include="..\..\desktop\StartConflict.cs" />
+    <Compile Include="..\..\desktop\AppIds.cs" />
   </ItemGroup>
 
 </Project>

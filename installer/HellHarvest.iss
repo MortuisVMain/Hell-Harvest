@@ -94,6 +94,14 @@ russian.InstallNode=Установить Node.js LTS через winget (нуже
 english.InstallNode=Install Node.js LTS with winget (needed for Giveaways and Steam IDLE)
 russian.OpenGuide=Открыть подробную инструкцию в браузере
 english.OpenGuide=Open the full guide in your browser
+russian.MaintTitle=Помощник для системных исправлений
+english.MaintTitle=Helper for system fixes
+russian.MaintDesc=Необязательно: нужен только для исправлений, которым требуются права администратора.
+english.MaintDesc=Optional: only needed for fixes that require administrator rights.
+russian.MaintCheck=Разрешить Hell Harvest исправлять системные проблемы без запроса прав
+english.MaintCheck=Allow Hell Harvest to fix system problems without asking for administrator rights
+russian.MaintMemo=Что это: небольшая программа HellHarvestMaintenance.exe. Она ставится в папку Program Files и один раз просит права администратора (окно Windows).%n%nПосле этого Hell Harvest сможет по вашему запросу выполнять только два действия:%n- перезапустить службу Windows winnat, если Windows заняла порт программы (не чаще раза в 5 минут);%n- синхронизировать системные часы с сервером времени.%n%nНичего другого помощник сделать не может: для каждого действия создаётся своя задача планировщика, команды и пути он ни от кого не принимает и не трогает папку программы и ваш профиль. Его можно выключить в настройках программы (Настройки, Дополнительно) или удалить вместе с Hell Harvest.%n%nЕсли не включать: эти исправления будут каждый раз запрашивать права администратора у Windows.
+english.MaintMemo=What it is: a small program, HellHarvestMaintenance.exe. It is placed in the Program Files folder and asks for administrator rights once (a Windows prompt).%n%nAfterwards Hell Harvest can, when you ask for it, do only these two things:%n- restart the Windows service winnat, when Windows has taken the app's port (at most once every 5 minutes);%n- synchronize the system clock with a time server.%n%nThe helper can do nothing else: each action has its own scheduled task, it accepts no commands or paths from anyone and does not touch the app folder or your profile. You can turn it off in the app settings (Settings, Advanced) or remove it together with Hell Harvest.%n%nIf you leave it off: these fixes ask Windows for administrator rights each time.
 russian.OpenNodeSite=Открыть nodejs.org: там Node.js LTS (нужен для Раздач и Steam IDLE)
 english.OpenNodeSite=Open nodejs.org to get Node.js LTS (needed for Giveaways and Steam IDLE)
 
@@ -107,6 +115,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "config.json,Trophies.md,�
 ; User data: written only when absent and never removed by the uninstaller (the uninstall question decides).
 Source: "{#SourceDir}\config.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 Source: "{#SourceDir}\Trophies.md"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
+
+; The maintenance helper (HellHarvestMaintenance.exe) is part of the staged release root and is installed into {app} by the wildcard line above.
 
 [Icons]
 ; The same AUMID as the running window, so a pinned shortcut groups with it on the taskbar.
@@ -127,6 +137,9 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Worki
 ; The guide for the installer language, checked by default; opens in the default browser and never runs in a silent setup.
 Filename: "{#RepoUrl}/blob/main/docs/%D0%98%D0%9D%D0%A1%D0%A2%D0%A0%D0%A3%D0%9A%D0%A6%D0%98%D0%AF.md"; Description: "{cm:OpenGuide}"; Languages: russian; Flags: shellexec nowait postinstall skipifsilent
 Filename: "{#RepoUrl}/blob/main/docs/GUIDE.md"; Description: "{cm:OpenGuide}"; Languages: english; Flags: shellexec nowait postinstall skipifsilent
+
+; The helper's scheduled tasks and Program Files copy are removed in [Code] (RemoveMaintenanceHelper at usUninstall):
+; an [UninstallRun] Check is evaluated at install time, before the marker exists, so it cannot see the marker.
 
 [InstallDelete]
 ; Shortcuts of the old product name: an upgrade must not leave a second, stale icon next to the new one.
@@ -161,6 +174,7 @@ Type: files; Name: "{app}\HellHarvest.update"
 Type: files; Name: "{app}\HellHarvest.exe.old"
 Type: files; Name: "{app}\{#LegacyExe}"
 Type: files; Name: "{app}\uninstall-ids.txt"
+Type: files; Name: "{app}\HellHarvestMaintenance.exe"
 Type: filesandordirs; Name: "{app}\giveaways_engine\node_modules"
 Type: filesandordirs; Name: "{app}\giveaways_engine\dist"
 Type: filesandordirs; Name: "{app}\giveaways_engine\src"
@@ -196,6 +210,9 @@ const
 var
   DeleteUserData: Boolean;
   AskAboutData: Boolean;
+  MaintPage: TWizardPage;
+  MaintCheck: TNewCheckBox;
+  MaintMemo: TNewMemo;
 
 { /KEEPDATA=1 keeps, /KEEPDATA=0 deletes; anything else is -1 (not given). }
 function KeepDataSwitch: Integer;
@@ -533,6 +550,27 @@ begin
   MigrateCheck.Checked := MigrateEdit.Text <> '';
   MigrateReplace.Checked := SwitchValue('MIGRATEREPLACE') = '1';
   UpdateMigrateControls;
+
+  { the consent page of the maintenance helper: what it can do, and what is lost without it }
+  MaintPage := CreateCustomPage(wpSelectTasks, CustomMessage('MaintTitle'), CustomMessage('MaintDesc'));
+  MaintCheck := TNewCheckBox.Create(MaintPage);
+  MaintCheck.Parent := MaintPage.Surface;
+  MaintCheck.Left := 0;
+  MaintCheck.Top := 0;
+  MaintCheck.Width := MaintPage.SurfaceWidth;
+  MaintCheck.Caption := CustomMessage('MaintCheck');
+  { a silent setup never asks Windows for administrator rights unless told to }
+  MaintCheck.Checked := (not WizardSilent) or (SwitchValue('MAINTENANCEHELPER') = '1');
+  MaintMemo := TNewMemo.Create(MaintPage);
+  MaintMemo.Parent := MaintPage.Surface;
+  MaintMemo.Left := 0;
+  MaintMemo.Top := MaintCheck.Top + MaintCheck.Height + ScaleY(10);
+  MaintMemo.Width := MaintPage.SurfaceWidth;
+  MaintMemo.Height := MaintPage.SurfaceHeight - MaintMemo.Top;
+  MaintMemo.ReadOnly := True;
+  MaintMemo.ScrollBars := ssVertical;
+  MaintMemo.WordWrap := True;
+  MaintMemo.Text := CustomMessage('MaintMemo');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -792,6 +830,83 @@ begin
   Log('Autostart value ' + LegacyRunValue + ' moved to ' + RunValue + ': ' + NewCommand);
 end;
 
+{ True when the user ticked the helper (the check build never installs it). }
+function MaintenanceWanted: Boolean;
+begin
+#ifdef TEST_BUILD
+  Result := False;
+#else
+  Result := MaintCheck.Checked;
+#endif
+end;
+
+{ The marker setup or the app writes (not elevated) into the app's data folder after the helper installed. }
+function MaintenanceMarker: String;
+begin
+  Result := AddBackslash(ExpandConstant('{app}')) + 'data\maintenance_helper.json';
+end;
+
+function MaintenanceHelperInstalled: Boolean;
+begin
+  Result := FileExists(MaintenanceMarker);
+end;
+
+{ One Windows administrator prompt; a declined prompt is only logged and the install goes on. }
+procedure InstallMaintenanceHelper;
+var
+  Exe, AppDir: String;
+  Code: Integer;
+begin
+  if not MaintenanceWanted then Exit;
+  AppDir := ExpandConstant('{app}');
+  Exe := AddBackslash(AppDir) + 'HellHarvestMaintenance.exe';
+  if not FileExists(Exe) then
+  begin
+    Log('Maintenance helper not installed: ' + Exe + ' is missing from the setup');
+    Exit;
+  end;
+  Code := 0;
+  { the helper takes no path: it only copies itself to Program Files and registers its tasks }
+  if ShellExec('runas', Exe, '--install', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Code) then
+  begin
+    Log(Format('Maintenance helper install finished with exit code %d', [Code]));
+    if Code = 0 then
+    begin
+      ForceDirectories(ExtractFileDir(MaintenanceMarker));
+      if not SaveStringToFile(MaintenanceMarker, '{"installed":true}', False) then
+        Log('Could not write ' + MaintenanceMarker);
+    end;
+  end
+  else
+    Log(Format('Maintenance helper not installed: the administrator prompt was declined or failed (error %d); setup continues', [Code]));
+end;
+
+{ At uninstall time, before the files go: only when the marker says it was installed, never in the check build (no administrator prompt there).
+  A declined prompt is logged and the uninstall goes on; the helper can also be removed in Settings. }
+procedure RemoveMaintenanceHelper;
+var
+  Exe: String;
+  Code: Integer;
+begin
+#ifndef TEST_BUILD
+  if not MaintenanceHelperInstalled then Exit;
+  Exe := AddBackslash(ExpandConstant('{app}')) + 'HellHarvestMaintenance.exe';
+  if not FileExists(Exe) then
+  begin
+    Log('Maintenance helper not removed: ' + Exe + ' is missing');
+    Exit;
+  end;
+  Code := 0;
+  if ShellExec('runas', Exe, '--uninstall', ExpandConstant('{sys}'), SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+  begin
+    if not DeleteFile(MaintenanceMarker) then
+      Log('Could not delete ' + MaintenanceMarker);
+  end
+  else
+    Log(Format('Maintenance helper not removed (declined or failed, code %d); uninstall continues', [Code]));
+#endif
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   { before the program files go in: the template config.json is written only when none exists }
@@ -803,6 +918,7 @@ begin
     if not SaveStringToFile(AddBackslash(ExpandConstant('{app}')) + IdsMarker, '2', False) then
       Log('Could not write ' + IdsMarker + '; the app keeps the old autostart and task names');
     LogNodeState;
+    InstallMaintenanceHelper;
   end;
 end;
 
@@ -923,6 +1039,7 @@ begin
     Log(Format('Uninstall: delete user data = %d', [Ord(DeleteUserData)]));
     RemoveOwnAutostart;
     RemoveOwnSchedulerTask;
+    RemoveMaintenanceHelper;
   end
   else if CurUninstallStep = usPostUninstall then
   begin

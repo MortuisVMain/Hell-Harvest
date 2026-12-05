@@ -165,6 +165,7 @@ SUPERVISOR_DEFAULTS = {
     "native_toasts": True,
     "health_watch_enabled": health_watch.DEFAULT_ENABLED,  # background check of sign-ins, Steam, giveaways and errors
     "health_watch_hours": health_watch.DEFAULT_HOURS,  # how often: 1, 4, 12 or 24
+    "auto_repair_enabled": True,  # the service runs the safe fixes marked auto (restart-free: DNS flush, old logs, broken engine) by itself
     "update_channel": "stable",
     "farm_schedule": dict(farm_schedule.DEFAULT_SCHEDULE),
     "ui_sound_enabled": True,
@@ -386,6 +387,11 @@ class SentinelSupervisor:
             lambda: health_watch.hours_from(self.settings), self._health_watch_run,
             lambda key, message: NOTIFIER.notify("health_watch", key, "Hell Harvest", message, launch="health"),
             lambda: "en" if self.settings.get("language") == "English" else "ru", history=self.health_history)
+        self.auto_repair = health.AutoRepair(
+            lambda: health.run_health(self._health_context(self._health_lang())),
+            lambda fix_id: health.run_fix(fix_id, self._fix_context(self._health_lang(), None, auto=True)),
+            lambda: self.settings.get("auto_repair_enabled") is not False,
+            lambda key, message: NOTIFIER.notify("auto_repair", key, "Hell Harvest", message, launch="health"), self._health_lang)
         self.app.on_shutdown.append(self._on_app_shutdown)
         self._setup_routes()
 
@@ -927,12 +933,24 @@ class SentinelSupervisor:
             giveaways_marker=lambda: (resolve_fgc_root() / "data" / ENGINE_INCOMPLETE_MARK).exists(),
             cached_update=lambda: UPDATER._cached_result, version=APP_VERSION, lang=lang)
 
+    def _health_lang(self) -> str:
+        return "en" if self.settings.get("language") == "English" else "ru"
+
+    async def auto_repair_loop(self):
+        """Once a second looks whether the background self-repair is due (see health.AutoRepair); it ends with the service."""
+        while self.is_running:
+            try:
+                await self.auto_repair.tick()
+            except Exception as exc:  # tick contains its own failures; this is the last guard for the loop
+                logger.error("Auto repair loop pass failed: %s", exc, exc_info=True)
+            await asyncio.sleep(1)
+
     async def handle_get_health(self, request: web.Request) -> web.Response:
         """Read-only checks for the "Проверка работы" panel. Runs only when asked; ?lang=en for English texts."""
         lang = "en" if request.query.get("lang") == "en" else "ru"
         result = await health.run_health(self._health_context(lang))
         self.health_watch.record_manual(result["checks"])  # the dot on the menu button follows what the panel just showed
-        return web.json_response(result)
+        return web.json_response({**result, "auto_fixes": self.auto_repair.results()})
 
     async def handle_get_health_history(self, request: web.Request) -> web.Response:
         """The last 20 problems found or fixed by background and manual checks, newest first."""
@@ -951,9 +969,11 @@ class SentinelSupervisor:
                 logger.error("Health watch loop pass failed: %s", exc, exc_info=True)
             await asyncio.sleep(1)
 
-    def _fix_context(self, lang: str, request: web.Request) -> health.FixContext:
+    def _fix_context(self, lang: str, request: Optional[web.Request], auto: bool = False) -> health.FixContext:
         """What a health fix may do: this service's own functions, called directly (no HTTP to itself), nothing the whitelist in health.py does not name."""
         async def through(handler) -> None:
+            if request is None:  # the background self-repair has no request, and runs none of the fixes that need one
+                raise health.FixFailed("This fix needs the page's request.")
             response = await handler(request)
             if response.status != 200:
                 try:
@@ -973,6 +993,14 @@ class SentinelSupervisor:
             except web.HTTPException as exc:
                 raise health.FixFailed(giveaways_refusal_text(exc)) from exc
 
+        async def apply_update() -> tuple[bool, str]:
+            """The same release the Settings page installs: what is installed comes from the release metadata."""
+            info = await asyncio.to_thread(UPDATER.check_for_updates)
+            url, asset_api_url = info.get("download_url"), info.get("asset_api_url") or None
+            if not info.get("update_available") or not url:
+                return False, "Нет доступного обновления."
+            return await asyncio.to_thread(UPDATER.apply_update_from_url, url, asset_api_url)
+
         def save_profile_backup() -> Path:
             BACKUP_DIR.mkdir(parents=True, exist_ok=True)
             path = BACKUP_DIR / f"sentinel_profile_before_health_fix_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
@@ -991,8 +1019,9 @@ class SentinelSupervisor:
                 sign_out_twitch=lambda: through(self.handle_logout), steam_login=steam_login, install_engine=install_engine,
                 enable_autostart=lambda: set_autostart_status(True), reset_settings=lambda: through(self.handle_reset_settings),
                 save_profile_backup=save_profile_backup, list_backups=list_backups,
-                stage_restore=lambda zip_path: stage_restore(zip_path, profile_entries(PROJECT_DIR, SETTINGS_PATH, COOKIES_PATH), RESTORE_PENDING_DIR)),
-            claim_log_dirs=lambda: [PROJECT_DIR, resolve_fgc_root()])
+                stage_restore=lambda zip_path: stage_restore(zip_path, profile_entries(PROJECT_DIR, SETTINGS_PATH, COOKIES_PATH), RESTORE_PENDING_DIR),
+                apply_update=apply_update, start_steam=health.system_start_steam, flush_dns=health.system_flush_dns),
+            claim_log_dirs=lambda: [PROJECT_DIR, resolve_fgc_root()], engine_root=resolve_fgc_root, auto=auto)
 
     async def handle_post_health_fix(self, request: web.Request) -> web.Response:
         """One whitelisted fix: {"id": "..."}; ?lang=en for English texts. 400 unknown id or bad body, 409 does not apply now, 500 failed (see health.run_fix)."""
@@ -2351,6 +2380,7 @@ class SentinelSupervisor:
             self.games_folder_rescan_loop(),
             self.signin_watch_loop(),
             self.health_watch_loop(),
+            self.auto_repair_loop(),
             self.startup_copies_check(),
         ]
         if TEST_MODE:

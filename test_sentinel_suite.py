@@ -887,7 +887,7 @@ def test_github_updater_and_zero_mock_telemetry():
     from updater import GitHubUpdater, parse_version, UPDATER, PROTECTED_PATHS, check_and_apply_pending_exe_update
     from version import __version__
 
-    assert __version__ == "4.4.11", f"Version mismatch: {__version__}"
+    assert __version__ == "4.4.12", f"Version mismatch: {__version__}"
     assert parse_version("3.9.0") == (3, 9, 0)
     assert parse_version("v3.3.6-beta") == (3, 3, 6)
     assert parse_version("v3.9.0") > parse_version("3.5.6")
@@ -5307,13 +5307,15 @@ def test_host_and_page_carry_the_local_api_token():
     assert "psi.EnvironmentVariables[LocalApiToken.EnvName] = LocalApiToken.Current;" in spawn, "the child gets the secret through its environment"
     assert "Arguments = $\"-X utf8 \\\"{scriptPath}\\\"\"" in spawn and "LocalApiToken" not in spawn.split("Arguments =", 1)[1].split("\n", 1)[0], "never on the command line"
     assert "client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, LocalApiToken.Current);" in form, "the shared host client sends the header"
-    assert form.count("new System.Net.Http.HttpClient") == 1 and "new HttpClient" not in form, "every host call (both health probes and the shutdown) goes through that one client"
+    assert form.count("LoopbackHttp.Create(") == 1 and "new System.Net.Http.HttpClient" not in form and "new HttpClient" not in form, "every host call (both health probes and the shutdown) goes through that one client"
+    repair = (WORKSPACE / "desktop" / "HostRepair.cs").read_text(encoding="utf-8")
+    assert "new SocketsHttpHandler { UseProxy = false }" in repair, "the loopback client never goes through the system proxy (a VPN proxy answered 503 and looped the watchdog)"
     assert "ServiceProbe.ProbeAsync(HostHttp, \"http://127.0.0.1:28492\", ct)" in form and "HostHttp.PostAsync(" in form, "both health probes and the shutdown call use the shared client"
     probe = (WORKSPACE / "desktop" / "ServiceProbe.cs").read_text(encoding="utf-8")
     assert "/api/ping" in probe and "NotFound" in probe and "/api/state" in probe, "liveness uses /api/ping and falls back to /api/state on an older service"
     # v4.4.0 froze at start: the startup check blocks the UI thread on the probe, so no await in it may resume on that thread
     assert len(re.findall(r"=\s*await |return await ", probe)) == probe.count(".ConfigureAwait(false)") == 2, "every await in ServiceProbe is ConfigureAwait(false)"
-    assert form.count("ProbeServiceAsync(cts.Token)") == 2 and "28492/api/state" not in form, "the watchdog and the startup check both probe through it"
+    assert form.count("ProbeServiceAsync(cts.Token)") == 3 and "28492/api/state" not in form, "the watchdog, the startup check and the service_restart fix all probe through it"
     assert "LogDesktopError" not in token_cs and "File.Write" not in token_cs and "Console." not in token_cs, "the secret is never written anywhere"
 
     first_navigate = form.index("CoreWebView2.Navigate(")
@@ -7083,6 +7085,77 @@ def test_shell_opens_only_checked_web_links():
         assert "args.Uri" not in call, "NewWindowRequested must not pass the page's address to the shell directly"
     assert re.search(r'OpenExternalLink\(args\.Uri, "NewWindowRequested"\)', form), "NewWindowRequested uses the checked opener"
     print("      Shell link policy: PASS [OK]")
+
+
+def test_host_restart_is_not_a_child_of_the_old_host():
+    print("[restart] The restart after an update starts the new host through explorer.exe, outside the old host's job object...")
+    form = (WORKSPACE / "desktop" / "MainForm.cs").read_text(encoding="utf-8")
+    start = form.index('type == "RESTART_APP"')
+    branch = form[start:form.index('type == "RUN_DIAGNOSTICS"', start)]
+    assert 'FileName = "explorer.exe"' in branch, "a child process inherits the job; Windows killed it with Claude Desktop's update (2026-12-05)"
+    assert "UseShellExecute = true" not in branch, "the restart must not start the exe as our own child"
+    assert "RestartHandoff.WriteMarker" in branch, "explorer passes no arguments: the restart marker goes as a file"
+    program = (WORKSPACE / "desktop" / "Program.cs").read_text(encoding="utf-8")
+    assert "RestartHandoff.ConsumeMarker" in program, "the new copy reads the marker file and waits for the old copy's mutex"
+    print("      Restart outside the job: PASS [OK]")
+
+
+def _run_dotnet_check(rel_proj: str, marker: str, label: str) -> None:
+    sdks = ""
+    if shutil.which("dotnet"):
+        sdks = subprocess.run(["dotnet", "--list-sdks"], capture_output=True, text=True, timeout=60).stdout
+    if not any(line.startswith("10.") for line in sdks.splitlines()):
+        print(f"      SKIP: {label} needs the .NET SDK 10 (dotnet run); the source checks still run")
+        return
+    out_dir = Path(tempfile.mkdtemp(prefix="dotnet_check_", dir=SANDBOX))
+    res = subprocess.run(
+        ["dotnet", "run", "--project", str(WORKSPACE / rel_proj), "-c", "Release", "-o", str(out_dir / "bin"),
+         f"-p:BaseIntermediateOutputPath={out_dir / 'obj'}{os.sep}", f"-p:MSBuildProjectExtensionsPath={out_dir / 'obj'}{os.sep}"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    assert res.returncode == 0, (res.stdout + res.stderr)[-1500:]
+    assert marker in res.stdout, res.stdout[-800:]
+    print(f"      {label} (dotnet run): PASS [OK]")
+
+
+def test_self_repair_host_and_helper():
+    print("[self-repair] Host fixes bypass the proxy, the elevated helper touches nothing the user can write...")
+    form = (WORKSPACE / "desktop" / "MainForm.cs").read_text(encoding="utf-8")
+    diag = (WORKSPACE / "desktop" / "ServiceDiagnostics.cs").read_text(encoding="utf-8")
+    repair = (WORKSPACE / "desktop" / "HostRepair.cs").read_text(encoding="utf-8")
+    client = (WORKSPACE / "desktop" / "MaintenanceClient.cs").read_text(encoding="utf-8")
+    logic = (WORKSPACE / "tools" / "maintenance_helper" / "MaintenanceLogic.cs").read_text(encoding="utf-8")
+    assert "new System.Net.Http.HttpClient" not in form and "new HttpClient" not in diag, "loopback calls go through LoopbackHttp"
+    assert "UseProxy = false" in repair, "a VPN system proxy answered the host's 127.0.0.1 probes with 503 and the service restarted every 76 s"
+    for msg in ("STEP_ACTION", "MAINTENANCE_STATUS", "MAINTENANCE_INSTALL", "MAINTENANCE_UNINSTALL"):
+        assert f'"{msg}"' in form, f"the host handles {msg}"
+    for fid in ("service_restart", "close_other", "proxy_loopback_bypass", "repair_install"):
+        assert f'"{fid}"' in form or f'"{fid}"' in repair or f'"{fid}"' in diag, f"host fix {fid} is handled"
+    assert "install_folder_acl" not in client + logic + diag, "the folder-ACL action was dropped: an elevated ACL on a user-writable folder follows junctions"
+    assert '"winnat_restart"' in logic and '"time_resync"' in logic and '"winnat_restart"' in client and '"time_resync"' in client
+    assert "request.json" not in logic and "request.json" not in client, "no request file: one task per action"
+    assert "Environment.SystemDirectory" in logic and "Environment.SystemDirectory" in client, "system tools are started by full System32 path"
+    iss = (WORKSPACE / "installer" / "HellHarvest.iss").read_text(encoding="utf-8")
+    assert "PrivilegesRequired=lowest" in iss, "the installer stays per-user; only the helper step asks for rights"
+    _run_dotnet_check("tools/host_repair_check/HostRepairCheck.csproj", "ALL HOST REPAIR CHECKS PASSED", "Host repair check")
+    _run_dotnet_check("tools/maintenance_helper_check/MaintenanceHelperCheck.csproj", "checks passed", "Maintenance helper check")
+    print("      Self-repair host and helper: PASS [OK]")
+
+
+def test_self_repair_service_rows():
+    print("[self-repair] Every non-ok service row offers a fix or steps; destructive fixes never run on their own...")
+    sys.path.insert(0, str(SANDBOX / "core"))
+    import health
+    host_ids = {"time_resync", "service_restart", "close_other", "proxy_loopback_bypass", "repair_install", "winnat_restart", "webview_reset", "twitch_open_code"}
+    assert "time_resync" not in health.FIXES, "the service cannot elevate; the host owns time_resync"
+    assert set(health.AUTO_FIXES) <= {"net_repair", "logs_trim", "giveaways_reinstall"}, "only harmless fixes run without a click"
+    assert not ({"twitch_relogin", "settings_restore"} & set(health.TRIAGE_SAFE_FIXES)), "errors_triage never signs out or resets settings"
+    src = (WORKSPACE / "core" / "health.py").read_text(encoding="utf-8")
+    assert '"auto_repair_enabled"' in (WORKSPACE / "core" / "sentinel_service.py").read_text(encoding="utf-8")
+    assert "UPDATE_FILES" in src[src.index("def _updater_leftovers"):src.index("def _updater_leftovers") + 1500], "disk cleanup keeps a pending update"
+    for fid in health.FIXES:
+        assert fid not in host_ids, f"{fid} is owned by exactly one side"
+    print("      Self-repair service rows: PASS [OK]")
 
 
 def test_devtools_are_off_in_release_builds():
@@ -8860,8 +8933,13 @@ def test_health_check_is_wired():
     assert "RUN_BUDGET_SECONDS" in health and "asyncio.wait_for(" in health and "exc_info=True" in health, "budget, per-check timeout, logged crashes"
     for area in ("twitch", "steam", "giveaways", "network", "updates", "settings", "system"):
         assert f'"{area}"' in health, f"area {area} has checks"
+    checks = health[health.index("# ---- twitch ----"):health.index("# ---- one-click fixes")]
     for write in ("SetValueEx", "DeleteValue", "KEY_ALL_ACCESS", "KEY_WRITE", "subprocess", "webbrowser", ".validate(", "_validate("):
-        assert write not in health, f"health checks are read-only: {write} must not appear"
+        assert write not in checks, f"health checks are read-only: {write} must not appear"
+    for write in ("SetValueEx", "DeleteValue", "KEY_ALL_ACCESS", "KEY_WRITE", "webbrowser"):
+        assert write not in health, f"health never writes the registry or opens a browser: {write}"
+    actions = health[health.index("def system_start_steam"):health.index("def _lines(")]
+    assert health.count("subprocess.") == actions.count("subprocess.") > 0, "subprocess runs only in the system actions of the fixes (start Steam, flush DNS)"
     diag = (WORKSPACE / "desktop" / "ServiceDiagnostics.cs").read_text(encoding="utf-8")
     assert "/api/v1/health" in diag and "ParseHealthResponse(" in diag and "FetchHealth(" in diag and "area = c.Area" in diag, "the host merges the service checks"
     panel = (WORKSPACE / "src" / "components" / "ServiceDiagnosticsPanel.tsx").read_text(encoding="utf-8")
@@ -8875,7 +8953,8 @@ def test_health_fixes_are_wired():
     print("[health fixes] One-click fixes: whitelist, route, confirms, host relay, window data reset, panel, translations...")
     health = (WORKSPACE / "core" / "health.py").read_text(encoding="utf-8")
     service = (WORKSPACE / "core" / "sentinel_service.py").read_text(encoding="utf-8")
-    ids = ("twitch_relogin", "steam_login", "giveaways_reinstall", "autostart_repair", "settings_restore", "logs_trim")
+    ids = ("twitch_relogin", "steam_login", "giveaways_reinstall", "autostart_repair", "settings_restore", "logs_trim",
+           "update_apply_pending", "update_install", "steam_start", "net_repair", "disk_cleanup", "errors_triage")
     table = health.split("FIXES: dict[str, Fix]", 1)[1].split("_fix_running = False", 1)[0]
     assert all(f'Fix("{fix_id}"' in table for fix_id in ids) and table.count('Fix("') == len(ids), "the whitelist holds exactly the documented fixes"
     assert "twitch_open_code" not in table, "the page-side fix has no service action"
@@ -8886,7 +8965,7 @@ def test_health_fixes_are_wired():
         assert existing in service.split("def _fix_context", 1)[1].split("async def handle_post_health_fix", 1)[0], f"the fix reuses {existing}"
     assert "http://127.0.0.1" not in service.split("def _fix_context", 1)[1].split("async def handle_post_health_fix", 1)[0], "no HTTP call to itself"
     for confirmed in ("CONFIRM_RELOGIN", "CONFIRM_SETTINGS", "CONFIRM_LOGS"):
-        assert f"{confirmed})" in health, f"{confirmed} is attached to its fix"
+        assert re.search(rf"fix_spec\([^\n]*\b{confirmed}\b", health), f"{confirmed} is attached to its fix"
     assert 'ROTATED_LOG = re.compile(r"^sentinel_service\\.log\\.\\d+$")' in health, "only rotated logs are trimmed, never the active one"
     restore = health.split("async def _restore_settings", 1)[1].split("async def _can_trim_logs", 1)[0]
     assert restore.index("actions.list_backups") < restore.index("actions.save_profile_backup") < restore.index("actions.stage_restore") < restore.index("actions.reset_settings"), "the backup of the current settings comes before any restore or reset"
@@ -9206,6 +9285,9 @@ if __name__ == "__main__":
         test_coro_unless_closed_cancels_its_children_with_the_caller,
         test_shell_opens_only_checked_web_links,
         test_devtools_are_off_in_release_builds,
+        test_host_restart_is_not_a_child_of_the_old_host,
+        test_self_repair_host_and_helper,
+        test_self_repair_service_rows,
         test_update_archive_is_checked_against_the_published_sha256,
         test_logout_really_signs_out,
         test_logout_failure_paths_never_keep_the_old_session,

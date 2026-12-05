@@ -125,6 +125,10 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
     const handleWebviewMessage = (event: any) => {
       try {
         const data = event.data;
+        if (data && data.type === 'MAINTENANCE_STATE') {
+          setMaintenanceInstalled(data.installed === true);
+          setMaintenanceBusy(false);
+        }
         if (data && data.type === 'CLOSE_ACTION') {
           setCloseAction(data.value === 'tray' || data.value === 'exit' ? data.value : 'ask');
         }
@@ -158,6 +162,20 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
       window.removeEventListener('message', handleWebviewMessage);
     };
   }, [onRescanGames]);
+
+  // The maintenance helper (system fixes without a UAC prompt): the shell owns it, the switch shows what MAINTENANCE_STATE says
+  const [maintenanceInstalled, setMaintenanceInstalled] = useState(false);
+  const [maintenanceBusy, setMaintenanceBusy] = useState(false);
+  useEffect(() => {
+    (window as any).chrome?.webview?.postMessage({ type: 'MAINTENANCE_STATUS' });
+  }, []);
+  const hasMaintenanceHost = typeof (window as any).chrome?.webview?.postMessage === 'function';
+  const toggleMaintenance = () => {
+    if (maintenanceBusy || !hasMaintenanceHost) return;
+    playClick();
+    setMaintenanceBusy(true);
+    (window as any).chrome.webview.postMessage({ type: maintenanceInstalled ? 'MAINTENANCE_UNINSTALL' : 'MAINTENANCE_INSTALL' });
+  };
 
   // The shell (MainForm.cs) owns the close-button behavior; ask it for the current value
   useEffect(() => {
@@ -464,6 +482,7 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
   const rewardsOn = settings.reward_campaigns_enabled === true;
   const rewardSwitch = rewardSwitches(settings);
   const badgesOn = settings.farm_badge_campaigns === true;
+  const autoRepairOn = settings.auto_repair_enabled !== false;
   const powerModeWord = settings.auto_shutdown_mode === 'shutdown' ? 'выключится' : settings.auto_shutdown_mode === 'lock' ? 'заблокируется' : 'уйдёт в сон';
   const moduleCards: { key: ModuleKey; title: string; hint: string; tooltip?: string; onToggle: () => void }[] = [
     {
@@ -919,6 +938,38 @@ export const SettingsStudio: React.FC<SettingsStudioProps> = ({
               <span className="module-switch-hint">Дропы, где награда — значок или смайл Twitch, для всех игр. Для игр в очереди они фармятся и без этого.</span>
             </span>
             <span className={`cnc-switch ${badgesOn ? 'on' : ''}`} aria-hidden="true"><span className="knob"></span></span>
+          </button>
+          {hasMaintenanceHost && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={maintenanceInstalled}
+              aria-busy={maintenanceBusy}
+              aria-disabled={maintenanceBusy}
+              data-maintenance-switch="1"
+              className="module-switch-card module-switch-btn"
+              onClick={toggleMaintenance}
+            >
+              <span style={{ minWidth: 0 }}>
+                <span className="module-switch-title">Помощник для системных исправлений</span>
+                <span className="module-switch-hint">Перезапускает службу winnat и синхронизирует время без запроса прав каждый раз. Windows спросит права администратора один раз, при включении.</span>
+              </span>
+              <span className={`cnc-switch ${maintenanceInstalled ? 'on' : ''}`} aria-hidden="true"><span className="knob"></span></span>
+            </button>
+          )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoRepairOn}
+            data-auto-repair-switch="1"
+            className="module-switch-card module-switch-btn"
+            onClick={() => { playClick(); onUpdateSettings({ auto_repair_enabled: !autoRepairOn }); }}
+          >
+            <span style={{ minWidth: 0 }}>
+              <span className="module-switch-title">Исправлять автоматически</span>
+              <span className="module-switch-hint">Раз в 10 минут Hell Harvest сам чинит безопасное: восстанавливает сеть (кэш DNS), удаляет старые журналы и переустанавливает повреждённый движок раздач. Службу он не перезапускает. Список видно в центре проверки.</span>
+            </span>
+            <span className={`cnc-switch ${autoRepairOn ? 'on' : ''}`} aria-hidden="true"><span className="knob"></span></span>
           </button>
         </div>
       </div>

@@ -410,6 +410,7 @@ def test_health_route_requires_the_token(tmp_path):
     fake._health_context = lambda lang: ctx
     recorded = []
     fake.health_watch = _t.SimpleNamespace(record_manual=recorded.append)  # the panel's check feeds the background watch's count
+    fake.auto_repair = _t.SimpleNamespace(results=lambda: [])
 
     async def go():
         app = web.Application(middlewares=[_t.MethodType(s.SentinelSupervisor.cors_middleware, fake)])
@@ -825,7 +826,7 @@ def test_steam_sign_in_problem_offers_the_login_without_confirm(tmp_path, sessio
     assert fix["id"] == "steam_login" and "confirm" not in fix
 
 
-def test_steam_engine_missing_or_a_good_session_offers_nothing(tmp_path):
+def test_steam_engine_missing_or_a_good_session_offers_no_fix(tmp_path):
     for session in ("engine_missing", "ok"):
         assert "fix" not in by_id(run(health.check_steam(steam_ctx(tmp_path, community={"session": session}))))["steam_session"]
 
@@ -872,7 +873,9 @@ def test_the_english_fix_texts_have_no_russian(tmp_path):
 
 
 def test_every_service_fix_a_row_can_offer_is_in_the_whitelist():
-    assert set(health.FIXES) == {"twitch_relogin", "steam_login", "giveaways_reinstall", "autostart_repair", "settings_restore", "logs_trim"}
+    assert set(health.FIXES) == {"twitch_relogin", "steam_login", "giveaways_reinstall", "autostart_repair", "settings_restore", "logs_trim",
+                                 "update_apply_pending", "update_install", "steam_start", "net_repair", "disk_cleanup", "errors_triage"}
+    assert "time_resync" not in health.FIXES, "the host performs the elevated clock fix"
     for fix_id, fix in health.FIXES.items():
         assert fix.checks and all(c in {e.id for e in health.CATALOG} for c in fix.checks), fix_id
 
@@ -1204,12 +1207,13 @@ def test_the_service_turns_a_refused_existing_function_into_a_failed_fix():
     run(go())
 
 
-def test_the_disk_row_offers_no_fix_because_nothing_here_frees_space(tmp_path, monkeypatch):
+def test_the_disk_row_offers_the_cache_cleanup_and_manual_steps(tmp_path, monkeypatch):
     ctx = make_ctx(tmp_path)
     for free in (0.5 * 1024 ** 3, 3 * 1024 ** 3):
         monkeypatch.setattr(health, "disk_free_bytes", lambda p, f=free: int(f))
-        assert "fix" not in one(run(health.check_disk(ctx)))
-    assert "cache_clear" not in health.FIXES
+        r = one(run(health.check_disk(ctx)))
+        assert r["fix"]["id"] == "disk_cleanup" and r["fix"]["confirm"] and "auto" not in r["fix"]
+        assert r["steps"] and r["stepActions"] == [{"label": "Очистка диска", "type": "open_disk_cleanup"}]
 
 
 def test_the_recheck_ignores_the_reuse_cache_and_drops_it(tmp_path):
@@ -1249,12 +1253,30 @@ def test_logs_row_offers_the_trim_only_when_it_would_bring_the_total_under_the_l
     _sparse(ctx.project_dir / "sentinel_stdout.log", 250)
     _sparse(ctx.log_dir / "sentinel_service.log.1", 100)
     row = one(run(health.check_logs_size(ctx)))
-    assert row["status"] == "warn" and "fix" not in row, "trimming the rotated file leaves 250 MB: the warning would stay"
-    assert "sentinel_stdout.log" in row["detail"] or "sentinel_stdout.log" in row["advice"], "the row says why the big files are not trimmed"
+    assert row["status"] == "warn" and row["fix"]["id"] == "logs_trim" and "auto" not in row["fix"], "huge host logs need a click"
+    assert "sentinel_stdout.log" in row["fix"]["confirm"] and "50" in row["fix"]["confirm"]
+    assert "5" in row["detail"], "the row says why the big files are there"
     (ctx.project_dir / "sentinel_stdout.log").unlink()
     _sparse(ctx.project_dir / "sentinel_stdout.log", 50)
     row = one(run(health.check_logs_size(ctx)))
     assert row["status"] == "ok" or row["fix"]["id"] == "logs_trim"
+
+
+def test_logs_row_without_a_fix_that_ends_the_warning_has_only_steps(tmp_path, monkeypatch):
+    ctx = make_ctx(tmp_path)
+    monkeypatch.setattr(health, "LOGS_WARN_BYTES", 10 * 1024 ** 2)
+    _sparse(ctx.project_dir / "sentinel_stdout.log", 20)  # not above 50 MB: not deletable, and over the lowered limit
+    row = one(run(health.check_logs_size(ctx)))
+    assert row["status"] == "warn" and "fix" not in row
+    assert row["steps"] and row["stepActions"][0]["type"] == "open_logs_folder"
+
+
+def test_logs_row_for_rotated_and_old_files_only_is_auto(tmp_path):
+    ctx = make_ctx(tmp_path)
+    _sparse(ctx.log_dir / "sentinel_service.log.1", 250)
+    fix = one(run(health.check_logs_size(ctx)))["fix"]
+    assert fix["id"] == "logs_trim" and fix["auto"] is True
+    assert "stdout" not in fix["confirm"]
 
 
 def test_logs_row_with_a_big_stdout_log_and_a_big_rotated_one_offers_the_trim_when_that_is_enough(tmp_path):
@@ -1265,14 +1287,25 @@ def test_logs_row_with_a_big_stdout_log_and_a_big_rotated_one_offers_the_trim_wh
     assert row["status"] == "warn" and row["fix"]["id"] == "logs_trim"
 
 
-def test_logs_trim_never_touches_the_stdout_and_stderr_logs(tmp_path):
+def test_an_automatic_logs_trim_never_touches_the_stdout_and_stderr_logs(tmp_path):
     fctx, _ = fix_ctx(tmp_path)
+    fctx.auto = True
     out, err = tmp_path / "sentinel_stdout.log", tmp_path / "sentinel_stderr.log"
     _sparse(out, 60)
     _sparse(err, 60)
     (fctx.health.log_dir / "sentinel_service.log.1").write_bytes(b"x")
     assert run(health.run_fix("logs_trim", fctx))[0] == 200
     assert out.stat().st_size == 60 * 1024 * 1024 and err.stat().st_size == 60 * 1024 * 1024
+
+
+def test_a_confirmed_logs_trim_removes_host_logs_over_50_mb_but_not_small_ones(tmp_path):
+    fctx, _ = fix_ctx(tmp_path)
+    big, small = tmp_path / "sentinel_stdout.log", tmp_path / "sentinel_stderr.log"
+    _sparse(big, 60)
+    _sparse(small, 10)
+    status, body = run(health.run_fix("logs_trim", fctx))
+    assert status == 200 and not big.exists() and small.exists()
+    assert body["done"] and "МБ" in body["done"][0]
 
 
 def test_a_missing_log_folder_or_a_vanishing_file_is_skipped_not_a_crash(tmp_path, monkeypatch, caplog):

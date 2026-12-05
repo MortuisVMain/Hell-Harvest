@@ -167,6 +167,12 @@ foreach (var bad in new string?[] { null, "", "not json", "[1]", "{}", "{\"ok\":
     Check(!r.Ok && r.Message.Length > 0 && r.Id == "cache_clear", $"an unusable fix answer ({bad ?? "null"}) is a failure with a message");
 }
 Check(ServiceDiagnostics.ParseFixResponse("x", 200, "{\"ok\":true,\"message\":\"" + new string('m', 5000) + "\"}", true).Message.Length <= 600, "a long service message is cut");
+// autoFixes[].at: the service sends an ISO string, the page gets epoch seconds (null when it does not parse)
+Check(ServiceDiagnostics.AtSeconds("2026-12-05T04:00:00+00:00") == 1796443200 && ServiceDiagnostics.AtSeconds("2026-12-05T04:00:00Z") == 1796443200, "autoFixes: an ISO time becomes epoch seconds");
+Check(ServiceDiagnostics.AtSeconds("2026-12-05T07:00:00+03:00") == 1796443200, "autoFixes: the offset is honoured");
+Check(ServiceDiagnostics.AtSeconds("not a time") == null && ServiceDiagnostics.AtSeconds("") == null && ServiceDiagnostics.AtSeconds(null) == null, "autoFixes: an unparsable time is null");
+string autoJson = ServiceDiagnostics.ToJson(new DiagnosticsResult(Array.Empty<DiagnosticCheck>(), "", new[] { new AutoFixEntry("2026-12-05T04:00:00Z", "cache_clear", true, "m", Array.Empty<string>()), new AutoFixEntry("junk", "x", true, "m", Array.Empty<string>()) }));
+Check(autoJson.Contains("\"at\":1796443200") && autoJson.Contains("\"at\":null"), "autoFixes: DIAGNOSTICS_RESULT carries a number or null in at");
 string fixResultJson = ServiceDiagnostics.FixResultJson(new FixResult("cache_clear", true, "done secret-token-value", true), "secret-token-value");
 Check(fixResultJson.Contains("\"type\":\"FIX_RESULT\"") && fixResultJson.Contains("\"id\":\"cache_clear\"") && fixResultJson.Contains("\"ok\":true") && fixResultJson.Contains("\"restart\":true") && !fixResultJson.Contains("secret-token-value"), "FIX_RESULT carries id, ok, message, restart and no token");
 Check(ServiceDiagnostics.FixResultJson(new FixResult("evil\"id<>", false, "m"), null).Contains("\"id\":\"service_check\""), "FIX_RESULT sanitizes the id");

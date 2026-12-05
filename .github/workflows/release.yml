@@ -75,6 +75,11 @@ jobs:
           dotnet publish tools/steam_idle_probe/SteamIdleProbe.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o tools/steam_idle_probe/publish
           if (-not (Test-Path tools/steam_idle_probe/publish/SteamIdleProbe.exe)) { throw 'SteamIdleProbe.exe was not published' }
 
+      - name: Build maintenance helper
+        run: |
+          dotnet publish tools/maintenance_helper/HellHarvestMaintenance.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o tools/maintenance_helper/publish
+          if (-not (Test-Path tools/maintenance_helper/publish/HellHarvestMaintenance.exe)) { throw 'HellHarvestMaintenance.exe was not published' }
+
       - name: Setup Portable Python Runtime
         run: |
           python tools/setup_portable_runtime.py
